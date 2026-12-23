@@ -5,6 +5,7 @@
   var t = I18n.t;
   var ALL_OTHERS = '__all__';     // focal group that stands for every group but the reference
   var TSW_MIN_GROUP = 800;        // respondents of each group that TSW needs
+  var MH_SMALL_GROUP = 200;       // with fewer in a group, MH misses many items with DIF
   var TSW_SLOW_SAMPLE = 5000;     // respondents from which TSW takes minutes
 
   var source = null;      // last file read: { name, text }
@@ -300,6 +301,9 @@
     if (level.warning) {
       box.append(make('p', 'shared-notice', t(level.warning, { pair: level.groupRef + '/' + level.groupFoc })));
     }
+    if (level.doMH && level.mhResults.some(function (dimResult) { return dimResult.n_min < MH_SMALL_GROUP; })) {
+      box.append(make('p', 'shared-notice', t('warn_mh_small')));
+    }
     if (level.doMH) box.append(methodPanel(t('mh_results_title'), level, level.mhResults, mhDimension));
     if (level.doTSW) box.append(methodPanel(t('tsw_results_title'), level, level.tswResults, tswDimension));
   }
@@ -437,11 +441,12 @@
       );
     }
 
-    var note = dimResult.all_dif
-      ? t('mh_restscore_note')
-      : t(dimResult.converged ? 'converged' : 'not_converged', { n: dimResult.iterations });
-    var box = dimensionBox(dimResult, saveMH, [note]);
-    if (dimResult.all_dif) box.append(make('p', 'shared-notice', t('warn_mh_all_dif_restscore')));
+    var box = dimensionBox(dimResult, saveMH, [
+      t(dimResult.converged ? 'converged' : 'not_converged', { n: dimResult.iterations }),
+      rule === 'mh_bdt_split' ? t('mh_split_note', { p: dimResult.alpha }) : null,
+      dimResult.matching === 'thick' ? t('mh_thick_note', { n: dimResult.n_strata }) : null,
+    ]);
+    if (dimResult.one_left) box.append(make('p', 'shared-notice', t('warn_mh_one_left', { item: dimResult.anchor_items[0] })));
     box.append(resultsTable(columns, dimResult.results, mhIsVariant, glossary));
     return box;
   }

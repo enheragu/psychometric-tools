@@ -19,12 +19,21 @@ def _holm_correction(p_arr):
         result[idx] = min(1.0, run_max)
     return result
 
-def _compute_matched(resp_arr, item_idx, anchor_idx, restscore):
-    """Sum across anchor items; restscore excludes item_idx from the sum."""
-    cols = [j for j in anchor_idx if j != item_idx] if restscore else list(anchor_idx)
-    if not cols:
-        return np.zeros(resp_arr.shape[0])
-    return np.nansum(resp_arr[:, cols], axis=1)
+# Respondents of the smaller group from which each score is a stratum of its own (thin matching)
+THIN_MIN = 200
+
+def _match(scores, n_strata):
+    """Stratum of each respondent, given as its value on the score scale. Thin matching (n_strata
+    None): the score itself. Thick matching (Donoghue & Allen, 1993): up to n_strata strata of about
+    equal frequency, each with the mean score of its members. Equal scores are never separated."""
+    if n_strata is None:
+        return scores
+    _, idx, counts = np.unique(scores, return_inverse=True, return_counts=True)
+    middle  = (np.cumsum(counts) - counts / 2.0) / len(scores)
+    stratum = np.minimum((middle * n_strata).astype(int), n_strata - 1)[idx]
+    sizes   = np.bincount(stratum)
+    means   = np.bincount(stratum, weights=scores) / np.maximum(sizes, 1)
+    return means[stratum]
 
 def _mh_dichot(item_resp, matched, ref_mask, foc_mask):
     """2-group MH for dichotomous items WITH continuity correction.
@@ -72,7 +81,10 @@ def _breslow_day_trend(item_resp, matched, ref_mask, foc_mask, or_mh):
     split of a polytomous one, as given by
     Prieto-Maranon et al. (2012) after Breslow & Day (1980) and Penfield (2003). It uses the same
     strata and the same MH common odds ratio as _mh_dichot, with the matching score as the value of
-    each stratum. Detects odds ratios that change with the score (nonuniform DIF), which MH misses.
+    each stratum. The scores are centered on their mean weighted by the variances, as in the
+    correction of Tarone (1985): the residuals of the MH odds ratio do not add up to zero, and
+    without centering the result would depend on the origin of the scores and reject too often.
+    Detects odds ratios that change with the score (nonuniform DIF), which MH misses.
     Returns (statistic, p_value), or Nones."""
     if or_mh is None or not np.isfinite(or_mh) or or_mh <= 0:
         return None, None
@@ -109,10 +121,11 @@ def _breslow_day_trend(item_resp, matched, ref_mask, foc_mask, or_mh):
     if len(xs) < 2:
         return None, None
     xs, dev, var = np.array(xs), np.array(dev), np.array(var)
-    den = float(np.sum(xs ** 2 * var) - np.sum(xs * var) ** 2 / np.sum(var))
+    xc  = xs - np.sum(xs * var) / np.sum(var)
+    den = float(np.sum(xc ** 2 * var))
     if den < 1e-12:
         return None, None
-    stat = max(0.0, abs(float(np.sum(xs * dev))) - 0.5) ** 2 / den
+    stat = max(0.0, abs(float(np.sum(xc * dev))) - 0.5) ** 2 / den
     return float(stat), float(_chi2.sf(stat, df=1))
 
 def _log_or_slope(item_resp, matched, ref_mask, foc_mask, max_iter=50):
@@ -184,7 +197,7 @@ def _log_or_slope(item_resp, matched, ref_mask, foc_mask, max_iter=50):
     gamma = float(theta[S + 1])
     return gamma if converged and np.isfinite(gamma) else None
 
-def _bdt_splits(item_resp, matched, ref_mask, foc_mask, cuts, with_slope):
+def _bdt_splits(item_resp, matched, ref_mask, foc_mask, cuts):
     """Breslow-Day trend test on each cumulative split of the item (response at or above each cut),
     as the Graded Response Model groups the categories. A dichotomous item has the single cut 1.
     Each split uses its own MH common odds ratio. Returns one dict per split that could be tested."""
@@ -195,8 +208,7 @@ def _bdt_splits(item_resp, matched, ref_mask, foc_mask, cuts, with_slope):
         stat, p = _breslow_day_trend(y, matched, ref_mask, foc_mask, or_c)
         if stat is None:
             continue
-        out.append({'cut': float(c), 'chi2': stat, 'p_raw': p,
-                    'slope': _log_or_slope(y, matched, ref_mask, foc_mask) if with_slope else None})
+        out.append({'cut': float(c), 'chi2': stat, 'p_raw': p})
     return out
 
 def _mh_genMH_dichot(item_resp, matched, grp_arr, n_groups):
@@ -304,9 +316,9 @@ def analyze(payload_json):
     n_groups   = int(payload.get('n_groups', 2))
     dimension  = payload.get('dimension', None)
     # Decision rule with two groups: MH alone, or MH or the Breslow-Day trend test (BDT), each at
-    # the threshold (default, the most powerful, as the methodology team asked) or each at half of
-    # it (Penfield, 2003). Polytomous items are tested on their cumulative splits.
-    mh_rule    = payload.get('mh_rule', 'mh_bdt')
+    # half of the threshold (default, the Bonferroni correction for two tests) or each at the
+    # threshold. Polytomous items are tested on their cumulative splits.
+    mh_rule    = payload.get('mh_rule', 'mh_bdt_split')
     use_bdt    = n_groups == 2 and mh_rule in ('mh_bdt', 'mh_bdt_split')
     alpha      = p_thr / 2.0 if use_bdt and mh_rule == 'mh_bdt_split' else p_thr
 
@@ -328,143 +340,113 @@ def analyze(payload_json):
     # Cumulative splits of each item: response at or above each category but the lowest.
     cuts = [np.unique(resp_arr[:, j])[1:] for j in range(n_items)]
 
-    def _run_iter(anchor_set, restscore=False, final=False):
-        anchor_idx = sorted(anchor_set)
-        rows = []
-        for item_idx in range(n_items):
-            matched = _compute_matched(resp_arr, item_idx, anchor_idx, restscore)
+    # Below THIN_MIN respondents in the smaller group, thick matching: strata of about equal frequency.
+    n_min    = min(int((grp_arr == g).sum()) for g in range(n_groups))
+    n_strata = max(2, min(10, n_min // 10)) if n_min < THIN_MIN else None
+
+    def _test(anchor_set):
+        """Tests each anchor item, matching on the score of all of them. The items already removed
+        are not tested again, so every tested item is part of its own matching score.
+        Returns the result of each item, by its index, and the matching score."""
+        tested  = sorted(anchor_set)
+        matched = _match(np.sum(resp_arr[:, tested], axis=1), n_strata)
+        rows = {}
+        for j in tested:
             if is_dichot and n_groups == 2:
                 # Standard 2-group MH with continuity correction (R difMH correct=TRUE)
-                chi2, p_raw, or_v = _mh_dichot(
-                    resp_arr[:, item_idx].astype(int), matched, ref_mask, foc_mask)
+                chi2, p_raw, or_v = _mh_dichot(resp_arr[:, j].astype(int), matched, ref_mask, foc_mask)
                 df  = 1
                 psi = None
             elif is_dichot:
                 # Multi-group: generalized MH, no continuity correction
-                chi2, p_raw = _mh_genMH_dichot(
-                    resp_arr[:, item_idx].astype(int), matched, grp_arr, n_groups)
+                chi2, p_raw = _mh_genMH_dichot(resp_arr[:, j].astype(int), matched, grp_arr, n_groups)
                 df   = n_groups - 1
                 or_v = None
                 psi  = None
             else:
                 # Polytomous 2-group: CMH mean score (R difMantel.poly)
-                chi2, p_raw, psi = _mh_polytomus(
-                    resp_arr[:, item_idx].astype(float), matched, ref_mask, foc_mask)
+                chi2, p_raw, psi = _mh_polytomus(resp_arr[:, j].astype(float), matched, ref_mask, foc_mask)
                 df   = 1
                 or_v = psi
-            row = {
-                'item': item_names[item_idx],
+            rows[j] = {
+                'item': item_names[j],
                 'chi2': chi2, 'p_raw': p_raw, 'df': df, 'or': or_v, 'psi': psi,
             }
-            if use_bdt:
-                row['bdt_splits'] = _bdt_splits(resp_arr[:, item_idx], matched, ref_mask, foc_mask,
-                                                cuts[item_idx], final)
-            rows.append(row)
 
-        # Holm correction across items, for dichotomous and polytomous items alike
-        p_raw_arr = np.array([r['p_raw'] if r['p_raw'] is not None else 1.0 for r in rows])
-        p_adj_arr = _holm_correction(p_raw_arr)
+        # Holm correction across the tested items, for dichotomous and polytomous items alike
+        p_adj_arr = _holm_correction(np.array([1.0 if r['p_raw'] is None else r['p_raw'] for r in rows.values()]))
+        for r, p_adj in zip(rows.values(), p_adj_arr):
+            r['p_adj'] = float(p_adj) if r['p_raw'] is not None else None
+            r['variant'] = r['p_adj'] is not None and r['p_adj'] < alpha
+            if r['or'] is not None and or_thr > 1:
+                r['variant'] = r['variant'] and (r['or'] > or_thr or r['or'] < 1.0 / or_thr)
+            # Smallest p among the tests that flag the item, and its statistic to break ties
+            r['_evidence'] = (r['p_raw'], -r['chi2']) if r['variant'] else (1.0, 0.0)
 
         if use_bdt:
-            # One Holm family with every split of every item. An item takes its split with the
-            # smallest corrected p. Purification judges each item at the threshold with the
-            # Bonferroni correction across its own splits (the raw p for a dichotomous item).
-            flat = [sp for r in rows for sp in r['bdt_splits']]
-            for sp, pa in zip(flat, _holm_correction(np.array([sp['p_raw'] for sp in flat]))):
-                sp['p_adj'] = float(pa)
-            for r in rows:
-                sps = r['bdt_splits']
-                best = min(sps, key=lambda sp: (sp['p_adj'], -sp['chi2'])) if sps else None
+            # One Holm family with every split of every tested item. An item takes its split with the
+            # smallest corrected p.
+            for j, r in rows.items():
+                r['_splits'] = _bdt_splits(resp_arr[:, j], matched, ref_mask, foc_mask, cuts[j])
+            flat = [sp for r in rows.values() for sp in r['_splits']]
+            for sp, p_adj in zip(flat, _holm_correction(np.array([sp['p_raw'] for sp in flat]))):
+                sp['p_adj'] = float(p_adj)
+            for r in rows.values():
+                sps  = r.pop('_splits')
+                best = min(sps, key=lambda sp: (sp['p_adj'], sp['p_raw'], -sp['chi2'])) if sps else None
                 r['bdt_chi2']  = best['chi2'] if best else None
                 r['bdt_p_raw'] = best['p_raw'] if best else None
                 r['bdt_p_adj'] = best['p_adj'] if best else None
                 r['bdt_cut']   = best['cut'] if best and not is_dichot else None
-                r['bdt_slope'] = best['slope'] if best else None
-                r['bdt_p_item'] = min(1.0, len(sps) * min(sp['p_raw'] for sp in sps)) if sps else None
-
-        for j, r in enumerate(rows):
-            r['p_adj'] = float(p_adj_arr[j]) if r['p_raw'] is not None else None
-            dif_by_p = (r['p_adj'] is not None) and (r['p_adj'] < alpha)
-            has_or   = r['or'] is not None and or_thr > 1
-            if has_or:
-                r['variant'] = dif_by_p and (r['or'] > or_thr or r['or'] < 1.0 / or_thr)
-            else:
-                r['variant'] = dif_by_p
-            if use_bdt:
+                r['bdt_slope'] = None
+                r['_cut']      = best['cut'] if best else None
                 # No OR threshold: the common OR of an item with nonuniform DIF can be close to 1.
-                r['mh_variant'] = r['variant']
-                r['bdt_variant'] = r['bdt_p_adj'] is not None and r['bdt_p_adj'] < alpha
-                r['variant'] = r['mh_variant'] or r['bdt_variant']
-        return rows
+                r['mh_variant']  = r['variant']
+                r['bdt_variant'] = best is not None and best['p_adj'] < alpha
+                r['variant']     = r['mh_variant'] or r['bdt_variant']
+                if r['bdt_variant']:
+                    # The p of the item is that of its best split, corrected for the number of splits
+                    r['_evidence'] = min(r['_evidence'], (min(1.0, len(sps) * best['p_raw']), -best['chi2']))
+        return rows, matched
 
-    def _effect_rank(r):
-        """Rank key for Ayala purification: larger = stronger DIF (use |ln OR| or chi2)."""
-        if r['or'] is not None and r['or'] > 0:
-            return abs(np.log(r['or']))
-        if r['chi2'] is not None:
-            return float(r['chi2'])
-        return 0.0
+    def _final(j, row, matched):
+        """The result of an item as it is returned: with the effect size of BDT, without the working fields."""
+        cut = row.pop('_cut', None)
+        row.pop('_evidence')
+        if cut is not None:
+            row['bdt_slope'] = _log_or_slope((resp_arr[:, j] >= cut).astype(int), matched, ref_mask, foc_mask)
+        return row
 
-    def _is_dif_candidate(r):
-        """Item should be removed: raw p significant AND effect exceeds threshold."""
-        if r['p_raw'] is None or r['p_raw'] >= alpha:
-            return False
-        if r['or'] is not None and or_thr > 1:
-            return r['or'] > or_thr or r['or'] < 1.0 / or_thr
-        # No OR (multi-group dichot): significance alone suffices
-        return True
-
-    def _is_bdt_candidate(r):
-        """Item should be removed for nonuniform DIF: BDT p of the item (Bonferroni across its
-        splits, the raw p for a dichotomous item) significant."""
-        return use_bdt and r.get('bdt_p_item') is not None and r['bdt_p_item'] < alpha
-
-    # Ayala (2003) iterative purification: remove ONE item per iteration
+    # Purification one item at a time (de Ayala, 2022): the flagged item with the smallest p has DIF, leaves
+    # the anchor with the result of that pass, and is not tested again. It ends when no item is
+    # flagged, or when only one is left, which cannot be tested against itself.
     anchor_set = set(range(n_items))
+    removed    = {}
     converged  = False
     iterations = 0
-    results    = []
-
-    for it in range(max_iter):
-        if not anchor_set:
-            # All items removed → restscore fallback
-            results = _run_iter(set(range(n_items)), restscore=True, final=True)
-            return json.dumps({
-                'results': results, 'iterations': it + 1,
-                'converged': False, 'all_dif': True, 'match': 'restscore',
-                'dimension': dimension, 'is_dichot': is_dichot,
-                'rule': mh_rule if use_bdt else 'mh',
-                'anchor_items': item_names,
-            })
-
-        results    = _run_iter(anchor_set)
-        candidates = [j for j in sorted(anchor_set) if _is_dif_candidate(results[j])]
-        bdt_only   = [j for j in sorted(anchor_set)
-                      if j not in candidates and _is_bdt_candidate(results[j])]
-
-        if not candidates and not bdt_only:
-            converged  = True
-            iterations = it + 1
+    while len(anchor_set) > 1 and iterations < max_iter:
+        iterations += 1
+        rows, matched = _test(anchor_set)
+        flagged = [j for j in rows if rows[j]['variant']]
+        if not flagged:
+            converged = True
             break
-
-        # Remove the single item with the largest effect magnitude. Items flagged only by
-        # BDT go after those flagged by MH, the smallest BDT p of the item first.
-        if candidates:
-            worst = max(candidates, key=lambda j: _effect_rank(results[j]))
-        else:
-            worst = min(bdt_only, key=lambda j: results[j]['bdt_p_item'])
+        worst = min(flagged, key=lambda j: rows[j]['_evidence'])
+        removed[worst] = _final(worst, rows[worst], matched)
         anchor_set.discard(worst)
-        iterations = it + 1
+    one_left = len(anchor_set) == 1 and n_items > 1
 
-    # Final pass with the converged anchor
-    results = _run_iter(anchor_set, final=True)
+    # Results of the items that are left. If the iterations ran out, some can still be flagged.
+    rows, matched = _test(anchor_set)
+    results = [removed[j] if j in removed else _final(j, rows[j], matched) for j in range(n_items)]
 
     return json.dumps({
         'results': results, 'iterations': iterations,
-        'converged': converged, 'all_dif': False, 'match': 'score',
+        'converged': converged or len(anchor_set) == 1, 'one_left': one_left,
+        'matching': 'thick' if n_strata else 'thin', 'n_strata': n_strata, 'n_min': n_min,
         'dimension': dimension, 'is_dichot': is_dichot,
-        'rule': mh_rule if use_bdt else 'mh',
-        'anchor_items': [item_names[i] for i in sorted(anchor_set)],
+        'rule': mh_rule if use_bdt else 'mh', 'alpha': alpha,
+        'anchor_items': [r['item'] for r in results if not r['variant']],
     })
 `;
 

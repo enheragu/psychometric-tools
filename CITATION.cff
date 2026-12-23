@@ -10,8 +10,9 @@ abstract: >-
   Development Index) or by World Bank income group, using logistic
   regression, ROC analysis and a random-subsampling reference distribution;
   (2) DIF-AnalysisTool, which detects Differential Item
-  Functioning (DIF) using Mantel-Haenszel and Thissen-Steinberg-Wainer (TSW)
-  likelihood-ratio tests with iterative purification; and (3)
+  Functioning (DIF) using Mantel-Haenszel and Breslow-Day trend tests with
+  iterative purification, and Thissen-Steinberg-Wainer (TSW)
+  likelihood-ratio tests; and (3)
   DIF-AccumulationTool, a simulator that illustrates how item-level DIF effects
   accumulate into systematic total-score differences between groups under the
   Graded Response Model (GRM). All tools run entirely in the browser with no
@@ -39,7 +40,7 @@ keywords:
   - cross-national research
   - Mantel-Haenszel
   - web application
-version: 1.6.0
+version: 1.7.0
 date-released: 2026-12-23
 license: MIT
 doi: 10.5281/zenodo.19163768

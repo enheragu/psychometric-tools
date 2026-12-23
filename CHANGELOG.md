@@ -11,7 +11,15 @@ Versioning note: minor releases mark visible feature jumps; patch releases cover
 maintenance updates, including text and style polish that does not change behavior.
 
 ## [Unreleased]
+
+## [1.7.0](https://github.com/enheragu/psychometric-tools/releases/tag/v1.7.0) - 2026-12-23
+- Feature: with fewer than 200 respondents in a group, DIF-AnalysisTool matches them in up to 10 score strata of similar size, which detects more uniform DIF than one stratum per score. A notice says that many items with DIF may still go undetected.
+- Change: MH and the Breslow-Day trend test use half of the threshold each by default, because every item has two tests. Fewer items free of DIF are flagged. The full threshold for each test is still available.
+- Change: the purification of MH removes the item with the smallest p in each iteration, instead of the one with the largest odds ratio, and corrects for multiple comparisons.
 - UI: the icons, the cards of the landing page, and the preview images have the same colors as the pages.
+- Bugfix: the Breslow-Day trend test depended on where the scale of the answers starts and flagged too many polytomous items free of DIF, above all in small samples. The scores are now centered, as in the correction of Tarone (1985). Verdicts can change.
+- Bugfix: MH tested the items removed by the purification again, with a score that left them out, so items free of DIF could be flagged when the groups differ in the trait. They now keep the result of the iteration that removed them.
+- Bugfix: in MH + TSW, an item that MH found free of DIF could appear with DIF in the table of TSW. The anchors are now exactly the items without DIF in the combined test of MH and Breslow-Day.
 
 ## [1.6.0](https://github.com/enheragu/psychometric-tools/releases/tag/v1.6.0) - 2026-12-23
 - Feature: TSW alone chooses its anchor items with the iterative forward MPT method (Kopf, Zeileis, and Strobl, 2015). The previous search used all the other items as anchors, which flags items free of DIF when DIF favors one group. Verdicts can change.

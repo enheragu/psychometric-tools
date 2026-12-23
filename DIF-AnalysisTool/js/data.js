@@ -176,7 +176,7 @@
       max_iter: opts.maxIter || 50,
       or_threshold: opts.orThreshold || 1.25,
       p_threshold: opts.pThreshold || 0.05,
-      mh_rule: opts.mhRule || 'mh_bdt',
+      mh_rule: opts.mhRule || 'mh_bdt_split',
     };
   }
 
