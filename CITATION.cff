@@ -49,9 +49,10 @@ identifiers:
     value: 10.5281/zenodo.19163768
     description: "Concept DOI: all versions, resolves to the latest release"
   - type: doi
+    value: 10.5281/zenodo.25574359
+    description: "Version 1.7.0"
+  - type: doi
     value: 10.5281/zenodo.19163769
     description: "Version 1.0.0"
-# TBC: only v1.0.0 (uploaded manually) is archived in Zenodo so far. On the first release through the
-# Zenodo-GitHub integration, add its version DOI and, if it is newer than the version above, update
-# `version` and `date-released`. If Zenodo mints a new concept DOI instead of adding the version to this
-# record, set `doi:` to the new concept DOI and keep the two above as the previous record.
+# Each GitHub release is archived in Zenodo automatically, under the concept DOI. Its version DOI exists only
+# after the release: add it here afterwards.
