@@ -11,6 +11,7 @@ Versioning note: minor releases mark visible feature jumps; patch releases cover
 maintenance updates, including text and style polish that does not change behavior.
 
 ## [Unreleased]
+- UI: the icons, the cards of the landing page, and the preview images have the same colors as the pages.
 
 ## [1.6.0](https://github.com/enheragu/psychometric-tools/releases/tag/v1.6.0) - 2026-12-23
 - Feature: TSW alone chooses its anchor items with the iterative forward MPT method (Kopf, Zeileis, and Strobl, 2015). The previous search used all the other items as anchors, which flags items free of DIF when DIF favors one group. Verdicts can change.

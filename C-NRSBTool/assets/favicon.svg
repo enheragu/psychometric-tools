@@ -7,7 +7,7 @@
   </defs>
   <rect x="2" y="2" width="60" height="60" rx="12" fill="url(#bg)" stroke="#30363d"/>
 
-  <line x1="10" y1="22" x2="42" y2="22" stroke="#58a6ff" stroke-width="7" stroke-linecap="round"/>
-  <line x1="10" y1="32" x2="50" y2="32" stroke="#d29922" stroke-width="7" stroke-linecap="round"/>
-  <line x1="10" y1="42" x2="56" y2="42" stroke="#3fb950" stroke-width="7" stroke-linecap="round"/>
+  <line x1="10" y1="22" x2="42" y2="22" stroke="#55aefc" stroke-width="7" stroke-linecap="round"/>
+  <line x1="10" y1="32" x2="50" y2="32" stroke="#e59e09" stroke-width="7" stroke-linecap="round"/>
+  <line x1="10" y1="42" x2="56" y2="42" stroke="#a5e059" stroke-width="7" stroke-linecap="round"/>
 </svg>

@@ -6,9 +6,9 @@
       --c-surface: #ffffff;
       --c-border:  #dde1e7;
       --c-text:    #3a4658;
-      --c-blue:    #58a6ff;
-      --c-green:   #3fb950;
-      --c-amber:   #d29922;
+      --c-blue:    #0171ba;
+      --c-green:   #78b01c;
+      --c-amber:   #f6ae2d;
     }
   </style>
   <defs>

@@ -7,11 +7,11 @@
       --c-card:    #f4f6f9;
       --c-border:  #dde1e7;
       --c-text:    #3a4658;
-      --c-blue:    #58a6ff;
-      --c-green:   #3fb950;
-      --c-red:     #f85149;
-      --c-amber:   #d29922;
-      --c-purple:  #bc8cff;
+      --c-blue:    #0171ba;
+      --c-green:   #78b01c;
+      --c-red:     #f23535;
+      --c-amber:   #f6ae2d;
+      --c-purple:  #a66497;
     }
   </style>
   <defs>

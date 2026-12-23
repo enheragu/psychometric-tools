@@ -12,10 +12,10 @@
   
   <rect x="2" y="2" width="60" height="60" rx="12" fill="url(#bg)" stroke="#30363d"/>
 
-  <use href="#curvaAzul" fill="none" stroke="#58a6ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <use href="#curvaAzul" fill="none" stroke="#55aefc" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <use href="#curvaAmarilla" fill="none" stroke="#d29922" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <use href="#curvaAmarilla" fill="none" stroke="#e59e09" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <use href="#curvaAzul" fill="none" stroke="#58a6ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+  <use href="#curvaAzul" fill="none" stroke="#55aefc" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
        clip-path="inset(32px 0px 0px 0px)" />
 </svg>

@@ -7,9 +7,9 @@
       --c-card:    #f4f6f9;
       --c-border:  #dde1e7;
       --c-text:    #3a4658;
-      --c-blue:    #58a6ff;
-      --c-red:     #f85149;
-      --c-gray:    #6e7681;
+      --c-blue:    #0171ba;
+      --c-red:     #f23535;
+      --c-gray:    #769393;
       --c-dim:     #94a3b8;
     }
   </style>

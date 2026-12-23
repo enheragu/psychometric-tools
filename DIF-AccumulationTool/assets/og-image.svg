@@ -20,7 +20,7 @@
   <rect width="1200" height="630" fill="url(#bg)"/>
   <rect x="68" y="58" width="1064" height="514" rx="22" fill="#161b22" stroke="#30363d"/>
 
-  <text x="112" y="156" fill="#58a6ff" font-size="70" font-family="Segoe UI, Arial, sans-serif" font-weight="700">DIF-AccumulationTool</text>
+  <text x="112" y="156" fill="#55aefc" font-size="70" font-family="Segoe UI, Arial, sans-serif" font-weight="700">DIF-AccumulationTool</text>
   <text x="112" y="210" fill="#e6edf3" font-size="45" font-family="Segoe UI, Arial, sans-serif">Differential Item Functioning accumulation sim</text>
 
   <rect x="112" y="264" width="300" height="252" rx="12" fill="#0f1725" stroke="#30363d"/>
@@ -29,27 +29,27 @@
 
   <g transform="translate(112, 264)">
     <g clip-path="url(#mitadIzquierda)">
-      <use href="#sigRight" fill="none" stroke="#d29922" stroke-width="4" stroke-linecap="round" stroke-dasharray="8 6" />
-      <use href="#sigLeft" fill="none" stroke="#58a6ff" stroke-width="4" stroke-linecap="round" />
+      <use href="#sigRight" fill="none" stroke="#e59e09" stroke-width="4" stroke-linecap="round" stroke-dasharray="8 6" />
+      <use href="#sigLeft" fill="none" stroke="#55aefc" stroke-width="4" stroke-linecap="round" />
     </g>
     <g clip-path="url(#mitadDerecha)">
-      <use href="#sigLeft" fill="none" stroke="#58a6ff" stroke-width="4" stroke-linecap="round" />
-      <use href="#sigRight" fill="none" stroke="#d29922" stroke-width="4" stroke-linecap="round" stroke-dasharray="8 6" />
+      <use href="#sigLeft" fill="none" stroke="#55aefc" stroke-width="4" stroke-linecap="round" />
+      <use href="#sigRight" fill="none" stroke="#e59e09" stroke-width="4" stroke-linecap="round" stroke-dasharray="8 6" />
     </g>
   </g>
 
   <g transform="translate(450, 264)">
-    <use href="#sigCenter" fill="none" stroke="#3fb950" stroke-width="4" stroke-linecap="round" />
+    <use href="#sigCenter" fill="none" stroke="#a5e059" stroke-width="4" stroke-linecap="round" />
   </g>
 
   <g transform="translate(788, 264)">
     <g clip-path="url(#mitadIzquierda)">
-      <use href="#sigRight" fill="none" stroke="#bc8cff" stroke-width="4" stroke-linecap="round" />
-      <use href="#sigLeft" fill="none" stroke="#f85149" stroke-width="4" stroke-linecap="round" stroke-dasharray="8 6" />
+      <use href="#sigRight" fill="none" stroke="#bc78ac" stroke-width="4" stroke-linecap="round" />
+      <use href="#sigLeft" fill="none" stroke="#fe433f" stroke-width="4" stroke-linecap="round" stroke-dasharray="8 6" />
     </g>
     <g clip-path="url(#mitadDerecha)">
-      <use href="#sigLeft" fill="none" stroke="#f85149" stroke-width="4" stroke-linecap="round" stroke-dasharray="8 6" />
-      <use href="#sigRight" fill="none" stroke="#bc8cff" stroke-width="4" stroke-linecap="round" />
+      <use href="#sigLeft" fill="none" stroke="#fe433f" stroke-width="4" stroke-linecap="round" stroke-dasharray="8 6" />
+      <use href="#sigRight" fill="none" stroke="#bc78ac" stroke-width="4" stroke-linecap="round" />
     </g>
   </g>
 </svg>
