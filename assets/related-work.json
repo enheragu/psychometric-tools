@@ -1,85 +1,30 @@
 {
-  "global": {
-    "title": {
-      "en": "Citing and Related Work",
-      "es": "Referencias y trabajos relacionados"
-    },
-    "support": {
-      "intro": {
-        "en": "If this work was useful to you, consider giving a star to the {repo_link} and citing these works:",
-        "es": "Si este trabajo te ha resultado útil, considera dar una estrella al {repo_link} o citar estos trabajos:"
-      },
-      "repo": {
-        "url": "https://github.com/enheragu/psychometric-tools",
-        "link_text": {
-          "en": "GitHub repository",
-          "es": "repositorio de GitHub"
-        }
-      },
-      "doi_links": [],
-      "publication_keys": []
-    },
-    "links": [],
-    "publication_keys": []
-  },
-  "categories": {
-    "psychometric-tools": {
-      "title": {
-        "en": "Citing and related work",
-        "es": "Referencias y trabajos relacionados"
-      },
-      "support": {
-        "doi_links": [],
-        "publication_keys": [
-          "heredia2026psychometric_tools"
-        ]
-      },
-      "links": [],
-      "publication_keys": []
-    }
-  },
+  "repo": "https://github.com/enheragu/psychometric-tools",
+  "cite": ["heredia2026psychometric_tools"],
   "tools": {
-    "Landing": {
-      "category_id": "psychometric-tools",
-      "links": [],
-      "publication_keys": []
-    },
-    "C-NRSBTool": {
-      "category_id": "psychometric-tools",
-      "links": [],
-      "publication_keys": []
-    },
-    "DIF-AccumulationTool": {
-      "category_id": "psychometric-tools",
-      "links": [],
-      "publication_keys": []
-    },
     "DIF-AnalysisTool": {
-      "category_id": "psychometric-tools",
-      "links": [],
-      "publication_keys": [],
       "references": [
         {
           "key": "liu1996mantel",
-          "type": "article",
+          "type_key": "journal",
           "authors": ["Liu, I.-M.", "Agresti, A."],
-          "year": "1996",
+          "year": 1996,
           "title": "Mantel-Haenszel-Type Inference for Cumulative Odds Ratios with a Stratified Ordinal Response",
           "venue": "Biometrics",
-          "volume": "52",
-          "issue": "4",
+          "volume": 52,
+          "number": 4,
           "pages": "1223–1234",
           "url": "http://www.jstor.org/stable/2532838"
         },
         {
           "key": "meade2010taxonomy",
-          "type": "article",
+          "type_key": "journal",
           "authors": ["Meade, A. W."],
-          "year": "2010",
+          "year": 2010,
           "title": "A Taxonomy of Effect Size Measures for the Differential Functioning of Items and Scales",
           "venue": "Journal of Applied Psychology",
-          "volume": "95",
-          "issue": "4",
+          "volume": 95,
+          "number": 4,
           "pages": "728–743",
           "doi": "10.1037/a0018966"
         }

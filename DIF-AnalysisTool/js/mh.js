@@ -1,7 +1,7 @@
 (function () {
   if (window.DIFMHRunner) return;
 
-  var MH_PY = `
+  var PYTHON = `
 import json, numpy as np
 from scipy.stats import chi2 as _chi2
 
@@ -63,9 +63,141 @@ def _mh_dichot(item_resp, matched, ref_mask, foc_mask):
     if var_sum < 1e-15:
         return None, None, None
     chi2_cc = max(0.0, abs(obs_sum) - 0.5) ** 2 / var_sum
-    p_val   = float(1.0 - _chi2.cdf(chi2_cc, df=1))
+    p_val   = float(_chi2.sf(chi2_cc, df=1))
     or_v    = float(or_num / or_den) if or_den > 1e-15 else None
     return float(chi2_cc), p_val, or_v
+
+def _breslow_day_trend(item_resp, matched, ref_mask, foc_mask, or_mh):
+    """Breslow-Day test of trend in odds-ratio heterogeneity for a dichotomous item or a cumulative
+    split of a polytomous one, as given by
+    Prieto-Maranon et al. (2012) after Breslow & Day (1980) and Penfield (2003). It uses the same
+    strata and the same MH common odds ratio as _mh_dichot, with the matching score as the value of
+    each stratum. Detects odds ratios that change with the score (nonuniform DIF), which MH misses.
+    Returns (statistic, p_value), or Nones."""
+    if or_mh is None or not np.isfinite(or_mh) or or_mh <= 0:
+        return None, None
+    psi = float(or_mh)
+    xs, dev, var = [], [], []
+    for s in np.unique(matched[np.isfinite(matched)]):
+        m = matched == s
+        r_m = m & ref_mask
+        f_m = m & foc_mask
+        n_r, n_f = int(r_m.sum()), int(f_m.sum())
+        T = n_r + n_f
+        if n_r == 0 or n_f == 0 or T < 2:
+            continue
+        a = int((item_resp[r_m] == 1).sum())
+        m1 = a + int((item_resp[f_m] == 1).sum())
+        if m1 == 0 or m1 == T:
+            continue
+        # Expected reference-group successes under the common odds ratio: the root of
+        # (psi - 1) A^2 - [psi (n_r + m1) + n_f - m1] A + psi n_r m1 = 0 inside the table bounds.
+        lo, hi = max(0.0, float(m1 - n_f)), float(min(n_r, m1))
+        if abs(psi - 1.0) < 1e-12:
+            A = n_r * m1 / T
+        else:
+            B = psi * (n_r + m1) + (n_f - m1)
+            root = np.sqrt(max(B * B - 4.0 * (psi - 1.0) * psi * n_r * m1, 0.0))
+            inside = [r for r in ((B - root) / (2.0 * (psi - 1.0)), (B + root) / (2.0 * (psi - 1.0))) if lo < r < hi]
+            if not inside:
+                continue
+            A = inside[0]
+        v = 1.0 / (1.0 / A + 1.0 / (n_r - A) + 1.0 / (m1 - A) + 1.0 / (n_f - m1 + A))
+        xs.append(float(s))
+        dev.append(a - A)
+        var.append(v)
+    if len(xs) < 2:
+        return None, None
+    xs, dev, var = np.array(xs), np.array(dev), np.array(var)
+    den = float(np.sum(xs ** 2 * var) - np.sum(xs * var) ** 2 / np.sum(var))
+    if den < 1e-12:
+        return None, None
+    stat = max(0.0, abs(float(np.sum(xs * dev))) - 0.5) ** 2 / den
+    return float(stat), float(_chi2.sf(stat, df=1))
+
+def _log_or_slope(item_resp, matched, ref_mask, foc_mask, max_iter=50):
+    """Effect size of the Breslow-Day trend test: the slope of the log odds ratio on the matching
+    score, by maximum likelihood of the stratified logistic model
+    logit P(correct) = alpha_s + ref * (beta + gamma * score), one intercept per stratum. gamma is
+    the change in the log odds ratio (reference over focal, as the MH odds ratio) per score point.
+    Uses the strata of the BDT: both groups present, and neither all correct nor all incorrect.
+    Fitted by Newton-Raphson on the counts of each stratum and group. Returns gamma, or None."""
+    cells = []
+    for s in np.unique(matched[np.isfinite(matched)]):
+        m = matched == s
+        r_m, f_m = m & ref_mask, m & foc_mask
+        n_r, n_f = int(r_m.sum()), int(f_m.sum())
+        if n_r == 0 or n_f == 0:
+            continue
+        y_r, y_f = int((item_resp[r_m] == 1).sum()), int((item_resp[f_m] == 1).sum())
+        if y_r + y_f == 0 or y_r + y_f == n_r + n_f:
+            continue
+        cells.append((float(s), n_r, y_r, n_f, y_f))
+    S = len(cells)
+    if S < 2:
+        return None
+    xs = np.array([c[0] for c in cells])
+    xc = xs - xs.mean()
+    # Design over 2S cells: columns = S intercepts, beta, gamma (score centered for stability;
+    # the slope does not change).
+    n_c = np.array([c[1] for c in cells] + [c[3] for c in cells], dtype=float)
+    y_c = np.array([c[2] for c in cells] + [c[4] for c in cells], dtype=float)
+    X = np.zeros((2 * S, S + 2))
+    X[np.arange(S), np.arange(S)] = 1.0
+    X[S + np.arange(S), np.arange(S)] = 1.0
+    X[:S, S] = 1.0
+    X[:S, S + 1] = xc
+    p0 = np.clip(y_c / n_c, 0.05, 0.95)
+    theta = np.zeros(S + 2)
+    theta[:S] = 0.5 * (np.log(p0[:S] / (1 - p0[:S])) + np.log(p0[S:] / (1 - p0[S:])))
+
+    def _ll(th):
+        eta = X @ th
+        return float(np.sum(y_c * eta - n_c * np.logaddexp(0.0, eta)))
+
+    ll = _ll(theta)
+    converged = False
+    for _ in range(max_iter):
+        mu = n_c / (1.0 + np.exp(-(X @ theta)))
+        grad = X.T @ (y_c - mu)
+        if float(np.max(np.abs(grad))) < 1e-7:
+            converged = True
+            break
+        w = mu * (1.0 - mu / n_c)
+        try:
+            step = np.linalg.solve(X.T @ (X * w[:, None]), grad)
+        except np.linalg.LinAlgError:
+            return None
+        t = 1.0
+        while True:
+            cand = theta + t * step
+            ll_c = _ll(cand)
+            if np.isfinite(ll_c) and ll_c >= ll - 1e-10:
+                break
+            t *= 0.5
+            if t < 1e-6:
+                return None
+        theta, ll = cand, ll_c
+        if float(np.max(np.abs(t * step))) < 1e-9:
+            converged = True
+            break
+    gamma = float(theta[S + 1])
+    return gamma if converged and np.isfinite(gamma) else None
+
+def _bdt_splits(item_resp, matched, ref_mask, foc_mask, cuts, with_slope):
+    """Breslow-Day trend test on each cumulative split of the item (response at or above each cut),
+    as the Graded Response Model groups the categories. A dichotomous item has the single cut 1.
+    Each split uses its own MH common odds ratio. Returns one dict per split that could be tested."""
+    out = []
+    for c in cuts:
+        y = (item_resp >= c).astype(int)
+        _, _, or_c = _mh_dichot(y, matched, ref_mask, foc_mask)
+        stat, p = _breslow_day_trend(y, matched, ref_mask, foc_mask, or_c)
+        if stat is None:
+            continue
+        out.append({'cut': float(c), 'chi2': stat, 'p_raw': p,
+                    'slope': _log_or_slope(y, matched, ref_mask, foc_mask) if with_slope else None})
+    return out
 
 def _mh_genMH_dichot(item_resp, matched, grp_arr, n_groups):
     """Generalized Mantel-Haenszel for dichotomous items (any number of groups).
@@ -104,7 +236,7 @@ def _mh_genMH_dichot(item_resp, matched, grp_arr, n_groups):
     except np.linalg.LinAlgError:
         return None, None
     gmh = max(0.0, gmh)
-    return gmh, float(1.0 - _chi2.cdf(gmh, df=nr))
+    return gmh, float(_chi2.sf(gmh, df=nr))
 
 def _mh_polytomus(item_resp, matched, ref_mask, foc_mask):
     """CMH mean score statistic for polytomous items (2 groups).
@@ -156,7 +288,7 @@ def _mh_polytomus(item_resp, matched, ref_mask, foc_mask):
     if S_den < 1e-15:
         return None, None, None
     chi2 = S_num ** 2 / S_den
-    p_val = float(1.0 - _chi2.cdf(chi2, df=1))
+    p_val = float(_chi2.sf(chi2, df=1))
     psi = float(la_num / la_den) if la_den > 1e-15 else None
     return float(chi2), p_val, psi
 
@@ -171,6 +303,12 @@ def analyze(payload_json):
     p_thr      = float(payload.get('p_threshold', 0.05))
     n_groups   = int(payload.get('n_groups', 2))
     dimension  = payload.get('dimension', None)
+    # Decision rule with two groups: MH alone, or MH or the Breslow-Day trend test (BDT), each at
+    # the threshold (default, the most powerful, as the methodology team asked) or each at half of
+    # it (Penfield, 2003). Polytomous items are tested on their cumulative splits.
+    mh_rule    = payload.get('mh_rule', 'mh_bdt')
+    use_bdt    = n_groups == 2 and mh_rule in ('mh_bdt', 'mh_bdt_split')
+    alpha      = p_thr / 2.0 if use_bdt and mh_rule == 'mh_bdt_split' else p_thr
 
     n_items = len(item_names)
     n       = len(groups)
@@ -187,8 +325,10 @@ def analyze(payload_json):
     grp_arr  = groups[valid]
     ref_mask = grp_arr == 0
     foc_mask = grp_arr == 1
+    # Cumulative splits of each item: response at or above each category but the lowest.
+    cuts = [np.unique(resp_arr[:, j])[1:] for j in range(n_items)]
 
-    def _run_iter(anchor_set, restscore=False):
+    def _run_iter(anchor_set, restscore=False, final=False):
         anchor_idx = sorted(anchor_set)
         rows = []
         for item_idx in range(n_items):
@@ -212,26 +352,49 @@ def analyze(payload_json):
                     resp_arr[:, item_idx].astype(float), matched, ref_mask, foc_mask)
                 df   = 1
                 or_v = psi
-            rows.append({
+            row = {
                 'item': item_names[item_idx],
                 'chi2': chi2, 'p_raw': p_raw, 'df': df, 'or': or_v, 'psi': psi,
-            })
+            }
+            if use_bdt:
+                row['bdt_splits'] = _bdt_splits(resp_arr[:, item_idx], matched, ref_mask, foc_mask,
+                                                cuts[item_idx], final)
+            rows.append(row)
 
-        # p-value adjustment: polytomous → Holm; dichot → Bonferroni
+        # Holm correction across items, for dichotomous and polytomous items alike
         p_raw_arr = np.array([r['p_raw'] if r['p_raw'] is not None else 1.0 for r in rows])
-        if is_dichot:
-            p_adj_arr = np.minimum(1.0, p_raw_arr * n_items)
-        else:
-            p_adj_arr = _holm_correction(p_raw_arr)
+        p_adj_arr = _holm_correction(p_raw_arr)
+
+        if use_bdt:
+            # One Holm family with every split of every item. An item takes its split with the
+            # smallest corrected p. Purification judges each item at the threshold with the
+            # Bonferroni correction across its own splits (the raw p for a dichotomous item).
+            flat = [sp for r in rows for sp in r['bdt_splits']]
+            for sp, pa in zip(flat, _holm_correction(np.array([sp['p_raw'] for sp in flat]))):
+                sp['p_adj'] = float(pa)
+            for r in rows:
+                sps = r['bdt_splits']
+                best = min(sps, key=lambda sp: (sp['p_adj'], -sp['chi2'])) if sps else None
+                r['bdt_chi2']  = best['chi2'] if best else None
+                r['bdt_p_raw'] = best['p_raw'] if best else None
+                r['bdt_p_adj'] = best['p_adj'] if best else None
+                r['bdt_cut']   = best['cut'] if best and not is_dichot else None
+                r['bdt_slope'] = best['slope'] if best else None
+                r['bdt_p_item'] = min(1.0, len(sps) * min(sp['p_raw'] for sp in sps)) if sps else None
 
         for j, r in enumerate(rows):
             r['p_adj'] = float(p_adj_arr[j]) if r['p_raw'] is not None else None
-            dif_by_p = (r['p_adj'] is not None) and (r['p_adj'] < p_thr)
+            dif_by_p = (r['p_adj'] is not None) and (r['p_adj'] < alpha)
             has_or   = r['or'] is not None and or_thr > 1
             if has_or:
                 r['variant'] = dif_by_p and (r['or'] > or_thr or r['or'] < 1.0 / or_thr)
             else:
                 r['variant'] = dif_by_p
+            if use_bdt:
+                # No OR threshold: the common OR of an item with nonuniform DIF can be close to 1.
+                r['mh_variant'] = r['variant']
+                r['bdt_variant'] = r['bdt_p_adj'] is not None and r['bdt_p_adj'] < alpha
+                r['variant'] = r['mh_variant'] or r['bdt_variant']
         return rows
 
     def _effect_rank(r):
@@ -244,12 +407,17 @@ def analyze(payload_json):
 
     def _is_dif_candidate(r):
         """Item should be removed: raw p significant AND effect exceeds threshold."""
-        if r['p_raw'] is None or r['p_raw'] >= p_thr:
+        if r['p_raw'] is None or r['p_raw'] >= alpha:
             return False
         if r['or'] is not None and or_thr > 1:
             return r['or'] > or_thr or r['or'] < 1.0 / or_thr
         # No OR (multi-group dichot): significance alone suffices
         return True
+
+    def _is_bdt_candidate(r):
+        """Item should be removed for nonuniform DIF: BDT p of the item (Bonferroni across its
+        splits, the raw p for a dichotomous item) significant."""
+        return use_bdt and r.get('bdt_p_item') is not None and r['bdt_p_item'] < alpha
 
     # Ayala (2003) iterative purification: remove ONE item per iteration
     anchor_set = set(range(n_items))
@@ -260,64 +428,58 @@ def analyze(payload_json):
     for it in range(max_iter):
         if not anchor_set:
             # All items removed → restscore fallback
-            results = _run_iter(set(range(n_items)), restscore=True)
+            results = _run_iter(set(range(n_items)), restscore=True, final=True)
             return json.dumps({
                 'results': results, 'iterations': it + 1,
                 'converged': False, 'all_dif': True, 'match': 'restscore',
                 'dimension': dimension, 'is_dichot': is_dichot,
+                'rule': mh_rule if use_bdt else 'mh',
                 'anchor_items': item_names,
             })
 
         results    = _run_iter(anchor_set)
         candidates = [j for j in sorted(anchor_set) if _is_dif_candidate(results[j])]
+        bdt_only   = [j for j in sorted(anchor_set)
+                      if j not in candidates and _is_bdt_candidate(results[j])]
 
-        if not candidates:
+        if not candidates and not bdt_only:
             converged  = True
             iterations = it + 1
             break
 
-        # Remove the single item with the largest effect magnitude
-        worst = max(candidates, key=lambda j: _effect_rank(results[j]))
+        # Remove the single item with the largest effect magnitude. Items flagged only by
+        # BDT go after those flagged by MH, the smallest BDT p of the item first.
+        if candidates:
+            worst = max(candidates, key=lambda j: _effect_rank(results[j]))
+        else:
+            worst = min(bdt_only, key=lambda j: results[j]['bdt_p_item'])
         anchor_set.discard(worst)
         iterations = it + 1
 
     # Final pass with the converged anchor
-    results = _run_iter(anchor_set)
+    results = _run_iter(anchor_set, final=True)
 
     return json.dumps({
         'results': results, 'iterations': iterations,
         'converged': converged, 'all_dif': False, 'match': 'score',
         'dimension': dimension, 'is_dichot': is_dichot,
+        'rule': mh_rule if use_bdt else 'mh',
         'anchor_items': [item_names[i] for i in sorted(anchor_set)],
     })
 `;
 
-  var _pool = null;
-
-  function getPool() {
-    if (!_pool) _pool = window.DIFWorkerPool.getMHPool(MH_PY);
-    return _pool;
-  }
-
-  function runDimension(dimensionPayload, onProgress) {
-    if (onProgress) onProgress(dimensionPayload.dimension || '');
-    return getPool().dispatch(0, dimensionPayload);
-  }
-
-  function runAll(payloadBase, dims, onProgress) {
-    var promises = Object.keys(dims).map(function (dim) {
-      var dimItems = dims[dim];
-      var dimResponses = {};
-      dimItems.forEach(function (name) { dimResponses[name] = payloadBase.responses[name]; });
-      var dimPayload = Object.assign({}, payloadBase, {
-        item_names: dimItems,
-        responses: dimResponses,
-        dimension: dim,
+  // The dimensions run one after another, as each one takes a moment. onProgress(dim, finished) says which one starts and
+  // how many are done; the first one starts when the engine is ready.
+  function runAll(payload, dims, onProgress) {
+    return Object.keys(dims).reduce(function (previous, dim, index) {
+      return previous.then(function (results) {
+        onProgress(dim, index);
+        return window.DIFWorkers.run('mh', window.DIFData.dimensionPayload(payload, dims, dim)).then(function (result) {
+          return results.concat(result);
+        });
       });
-      return runDimension(dimPayload, onProgress);
-    });
-    return Promise.all(promises);
+    }, window.DIFWorkers.load(1).then(function () { return []; }));
   }
 
-  window.DIFMHRunner = { runAll: runAll, runDimension: runDimension };
+  window.DIFMHRunner = { PYTHON: PYTHON, runAll: runAll };
 })();

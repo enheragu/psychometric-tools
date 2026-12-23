@@ -23,11 +23,11 @@ authors:
   - family-names: Heredia-Aguado
     given-names: Enrique
     orcid: "https://orcid.org/0009-0001-7717-1428"
-    affiliation: "University Institute for Engineering Research, Miguel Hernández University"
+    affiliation: "Instituto de Investigación en Ingeniería de Elche (I3E), Universidad Miguel Hernández"
   - family-names: Rujano
     given-names: Alejandro
     orcid: "https://orcid.org/0009-0000-7581-2378"
-    affiliation: "Centro San Camilo"
+    affiliation: "Universidad Nacional de Educación a Distancia (UNED)"
 repository-code: "https://github.com/enheragu/psychometric-tools"
 url: "https://enheragu.github.io/psychometric-tools/"
 keywords:
@@ -39,8 +39,8 @@ keywords:
   - cross-national research
   - Mantel-Haenszel
   - web application
-version: 1.5.0
-date-released: 2026-11-06
+version: 1.6.0
+date-released: 2026-12-23
 license: MIT
 doi: 10.5281/zenodo.19163768
 identifiers:

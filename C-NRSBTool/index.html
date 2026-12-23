@@ -1,119 +1,97 @@
 ---
 layout: tool_document
-redirect_path: /psychometric-tools/C-NRSBTool
-meta_title: C-NRSBTool - cross-national research selection bias tool with HDI (Human Development Index) and World Bank income groups
+meta_title: C-NRSBTool — Cross-national research selection bias tool with HDI (Human Development Index) and World Bank income groups
+title_i18n_key: page_title
 meta_description: Analyze country sample selection bias with HDI (human development index), World Bank income groups, logistic regression, ROC curve, random subsampling reference distributions and interactive country selection map.
 og_title: C-NRSBTool - HDI & income-group selection bias
-twitter_title: C-NRSBTool - HDI & income-group selection bias
 og_image_alt: C-NRSBTool - selection bias analysis with HDI, income groups and logistic regression
-title_i18n_key: page_title
-with_i18n_meta_ids: true
-webapp_description: Analyze country selection bias with Human Development Index (HDI) and World Bank income groups, using logistic regression, ROC curves and random subsampling reference distributions.
+header_subtitle: Check whether country information availability is linked to HDI or to World Bank income groups, with interpretable diagnostics and transparent reporting.
+header_subtitle_i18n_key: site_subtitle
+intro_title: Why this tool matters
+intro_title_i18n_key: intro_title
+intro_text: "Cross-national datasets often look complete enough to analyze, but <strong>missing information across countries is seldom random</strong>. This tool tests whether the availability of country information is systematically associated with the <strong>Human Development Index (<abbr title=\"Human Development Index\">HDI</abbr>)</strong>, using logistic regression and <abbr title=\"Receiver Operating Characteristic\">ROC</abbr> analysis. It also checks whether the shares of <strong>World Bank income groups</strong> in your sample deviate from those of random sampling. For this, it compares them with a reference distribution built from random subsamples of N countries, drawn without replacement from the world. Both results support a better-informed discussion of representativeness before you draw substantive conclusions."
+intro_text_i18n_key: intro_text
+footer_credits:
+  - role: idea
+  - role: author
 with_checkbox_list: true
 with_chart_legend: true
+with_chart_interactions: true
 with_tabs: true
-with_analysis_panels: true
 with_sim_status: true
-header_title: C-NRSBTool
-header_title_i18n_key: site_title
-header_subtitle: Explore whether your country list correlates with the Human Development Index
-header_subtitle_i18n_key: site_subtitle
-intro_title: About this tool
-intro_title_i18n_key: intro_title
-intro_text: >-
-  This tool helps researchers detect and quantify selection bias in cross-national
-  studies. It may be used to check whether data availability is systematically
-  related to countries' development levels. Thus, it addresses a widespread but
-  often overlooked methodological problem: assuming missing data is random when
-  it may be actually related to national capacity to collect and report statistics.
-intro_text_i18n_key: intro_text_html
-footer_report_enabled: true
-footer_report_label: Report problem
-footer_report_label_i18n_key: footer_report_problem
-footer_credits_html: |
-  <p id="footer-idea-credit"></p>
-  <p id="footer-app-updated"></p>
 custom_css:
   - https://unpkg.com/leaflet@1.9.4/dist/leaflet.css
   - css/style.css
 head_js:
   - https://unpkg.com/leaflet@1.9.4/dist/leaflet.js
   - https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js
-  - https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js
 custom_js:
   - js/i18n.js
-  - /psychometric-tools/assets/publications-config.js
   - js/data.js
   - js/regression.js
   - js/income.js
+  - js/colors.js
   - js/map.js
-  - js/ui.js
+  - js/country-list.js
+  - js/charts.js
+  - js/results.js
   - js/app.js
 ---
-<!--THEME_BODY-->
   <div class="content-shell">
-    <main>
+    <div class="sample-layout">
 
-    <!-- Left: Map -->
-    {% capture map_hint_block %}
-      <span class="hint" data-i18n="map_hint">Click countries to select / deselect</span>
-      <div class="action-group shared-segmented-group shared-segmented-sm map-color-toggle" role="group" aria-label="Map color mode">
-        <button id="btn-color-hdi" class="btn-ghost is-active" data-color-mode="hdi" data-i18n="map_color_hdi">HDI</button>
-        <button id="btn-color-income" class="btn-ghost" data-color-mode="income" data-i18n="map_color_income">Income</button>
-      </div>
-    {% endcapture %}
-    {% capture map_panel_body %}
-      <div id="map"></div>
-      <div class="map-legend" id="map-legend-hdi">
-        <span data-i18n="legend_low">Low HDI</span>
-        <div class="legend-gradient"></div>
-        <span data-i18n="legend_high">High HDI</span>
-        <span class="legend-selected" data-i18n="legend_selected">■ Selected</span>
-      </div>
-      <div class="map-legend hidden" id="map-legend-income">
-        <span class="hint" data-i18n="chip_legend_title">Income chips</span>
-        <span class="income-legend-chip"><span class="income-swatch income-swatch--low"></span><strong data-i18n="income_abbr_low">LI</strong> · <span data-i18n="income_group_low">Low income</span></span>
-        <span class="income-legend-chip"><span class="income-swatch income-swatch--lower_middle"></span><strong data-i18n="income_abbr_lower_middle">LMI</strong> · <span data-i18n="income_group_lower_middle">Lower-middle income</span></span>
-        <span class="income-legend-chip"><span class="income-swatch income-swatch--upper_middle"></span><strong data-i18n="income_abbr_upper_middle">UMI</strong> · <span data-i18n="income_group_upper_middle">Upper-middle income</span></span>
-        <span class="income-legend-chip"><span class="income-swatch income-swatch--high"></span><strong data-i18n="income_abbr_high">HI</strong> · <span data-i18n="income_group_high">High income</span></span>
-        <span class="legend-selected" data-i18n="legend_selected">■ Selected</span>
-      </div>
-    {% endcapture %}
-    {% include widgets/widget_content_box.html
-      tag='section'
-      panel_class='panel panel-map'
-      title='World Map'
-      title_i18n_key='map_title'
-      title_tone='primary'
-      header_extra=map_hint_block
-      body=map_panel_body
-    %}
-
-    <!-- Right: Selector -->
-    {% capture selector_panel_body %}
-      <!-- Text input -->
-      <div class="panel-block">
-        <p class="hint" data-i18n="input_hint">
-          Comma-separated names, codes or ISO-3 codes. E.g.: Spain, USA, DEU, 日本
-        </p>
-        <div class="input-row">
-          <textarea id="country-input" rows="3" data-i18n-placeholder="input_placeholder"
-            placeholder="Spain, Germany, USA, BRA, ..."></textarea>
-          <button id="btn-parse" class="btn-primary btn-inline-action" data-i18n="btn_parse">Add</button>
+      {% capture map_controls %}
+        <span class="hint" data-i18n="map_hint">Click countries to select / deselect</span>
+        <div id="map-colors" class="shared-segmented-group shared-segmented-sm" role="group" aria-label="Map color mode" data-i18n-aria-label="aria_map_color_mode">
+          <button class="btn-ghost" type="button" data-value="hdi" aria-pressed="true" data-i18n="map_color_hdi">HDI</button>
+          <button class="btn-ghost" type="button" data-value="income" aria-pressed="false" data-i18n="map_color_income">Income</button>
         </div>
-        <!-- Error popup -->
-        <div id="parse-errors" class="error-box hidden"></div>
-      </div>
+      {% endcapture %}
+      {% capture map_body %}
+        <div id="map" class="world-map">
+          <p id="map-note" class="shared-plot-empty" data-i18n="map_loading">Loading map…</p>
+        </div>
+        <div class="map-legend">
+          <div id="legend-hdi" class="map-legend-part">
+            <span data-i18n="legend_low">Low HDI</span>
+            <div id="hdi-scale" class="hdi-scale"></div>
+            <span data-i18n="legend_high">High HDI</span>
+          </div>
+          <div id="legend-income" class="map-legend-part hidden">
+            <span data-i18n="chip_legend_title">Income chips</span>
+          </div>
+          <span class="legend-selected" data-i18n="legend_selected">■ Selected</span>
+        </div>
+      {% endcapture %}
+      {% include widgets/widget_content_box.html
+        panel_class='panel map-panel'
+        title='World Map'
+        title_i18n_key='map_title'
+        title_tone='primary'
+        header_extra=map_controls
+        body=map_body
+      %}
 
-      <!-- Controls: select all / clear -->
-      <div class="panel-block controls-row">
-        <div class="controls-top">
-          <span class="selection-count">
-            <strong id="sel-count">0</strong>
-            <span data-i18n="countries_selected"> countries selected</span>
-          </span>
-          <label class="sort-label" for="cb-sort" data-i18n="sort_label">Sort</label>
-          <select id="cb-sort" class="sort-box" aria-label="Sort countries">
+      {% capture sample_body %}
+        <div class="panel-block">
+          <p id="country-input-hint" class="hint" data-i18n="input_hint">Names in English or Spanish, or ISO-2 or ISO-3 codes, separated by commas or one per line.</p>
+          <div class="input-row">
+            <textarea id="country-input" class="shared-text-field" rows="3" spellcheck="false" aria-labelledby="sample-title" aria-describedby="country-input-hint" placeholder="Spain, Germany, USA, BRA, …" data-i18n-placeholder="input_placeholder"></textarea>
+            <button id="btn-add" class="btn-primary btn-inline-action" type="button" data-i18n="btn_add">Add</button>
+          </div>
+          <div aria-live="polite"><p id="input-notice" class="shared-notice shared-notice--error hidden"></p></div>
+        </div>
+
+        <div class="panel-block list-controls">
+          <p class="sample-size" aria-live="polite"><strong id="sample-size">0</strong> <span id="sample-size-text">countries selected</span></p>
+          <div class="shared-btn-group">
+            <button id="btn-select-all" class="btn-ghost btn-sm" type="button" data-i18n="btn_select_all">Select all</button>
+            <button id="btn-invert" class="btn-ghost btn-sm" type="button" data-i18n="btn_invert">Invert</button>
+            <button id="btn-clear" class="btn-ghost btn-sm" type="button" data-i18n="btn_clear">Clear all</button>
+          </div>
+          <input id="list-search" class="shared-text-field" type="search" placeholder="Filter…" data-i18n-placeholder="search_placeholder" aria-label="Filter countries" data-i18n-aria-label="aria_search">
+          <label for="list-order" data-i18n="sort_label">Sort</label>
+          <select id="list-order">
             <option value="name-asc" data-i18n="sort_name_asc">A–Z</option>
             <option value="name-desc" data-i18n="sort_name_desc">Z–A</option>
             <option value="hdi-desc" data-i18n="sort_hdi_desc">HDI ↓</option>
@@ -122,144 +100,119 @@ custom_js:
             <option value="year-asc" data-i18n="sort_year_asc">Year ↑</option>
           </select>
         </div>
-        <div class="controls-bottom">
-          <input class="search-box" id="cb-search" type="search"
-                 data-i18n-placeholder="search_placeholder" placeholder="Filter…">
-          <div class="action-group shared-segmented-group shared-segmented-sm" role="group" aria-label="Selection actions">
-            <button class="btn-ghost" id="btn-select-all" data-i18n="btn_select_all">Select all</button>
-            <button class="btn-ghost" id="btn-invert"   data-i18n="btn_invert">Invert</button>
-            <button class="btn-ghost" id="btn-clear"    data-i18n="btn_clear">Clear all</button>
-          </div>
+
+        <div class="panel-block checkbox-wrapper">
+          <div id="country-list" class="checkbox-list checkbox-list--countries"></div>
+          <p id="list-empty" class="hint hidden" data-i18n="list_empty">No country matches the filter.</p>
         </div>
-      </div>
 
-      <!-- Checkbox list -->
-      <div class="panel-block checkbox-wrapper selector-block--framed">
-        <div id="checkbox-list" class="checkbox-list checkbox-list--countries"></div>
-      </div>
-
-      <!-- Run controls + simulation iterations -->
-      <div class="panel-block run-block">
-        <div class="run-config-row">
-          <div class="sim-iter-row">
-            <label for="n-sim-iter" id="lbl-sim-iter" data-i18n="sim_iter_label">Simulation iterations</label>
+        <div class="panel-block">
+          <div class="shared-field iterations-field">
+            <label for="n-sim-iter" data-i18n="sim_iter_label">Simulation iterations</label>
             <input id="n-sim-iter" type="number" min="500" max="200000" step="500" value="20000">
           </div>
+          {% include widgets/widget_run_block.html
+            run_id='btn-run'
+            run_text='Run analysis'
+            run_i18n_key='btn_run'
+            run_disabled=true
+            csv_id='btn-export'
+            json_id='btn-export-json'
+          %}
         </div>
-        <div class="run-btn-wrap">
-          <button id="btn-run" class="btn-primary btn-block" data-i18n="btn_run">
-            Run analysis
-          </button>
-          <p id="sim-progress" class="sim-progress shared-status-hint" aria-live="polite"></p>
-        </div>
-        <div class="export-row">
-          <button id="btn-export" class="btn-secondary btn-export" data-i18n="btn_export" type="button">
-            Export CSV
-          </button>
-          <button id="btn-export-json" class="btn-secondary btn-export" data-i18n="btn_export_json" type="button">
-            Export JSON
-          </button>
-        </div>
+      {% endcapture %}
+      {% include widgets/widget_content_box.html
+        panel_class='panel sample-panel'
+        title='Enter countries in your sample'
+        title_id='sample-title'
+        title_i18n_key='input_title'
+        title_tone='primary'
+        body=sample_body
+      %}
+
+      <div class="hint data-note">
+        <p id="data-updated"></p>
+        <p id="data-years"></p>
+        <p><span data-i18n="footer_source_prefix">Source:</span>
+          <a href="https://ourworldindata.org/grapher/human-development-index" target="_blank" rel="noopener noreferrer">UNDP HDI</a>
+          (<a href="https://hdr.undp.org/copyright-and-terms-use" target="_blank" rel="noopener noreferrer">CC BY 3.0 IGO</a>),
+          <a href="https://ourworldindata.org/grapher/world-bank-income-groups" target="_blank" rel="noopener noreferrer">World Bank income groups</a>
+          (<a href="https://www.worldbank.org/en/about/legal/terms-of-use-for-datasets" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>),
+          <a href="https://ourworldindata.org/" target="_blank" rel="noopener noreferrer">Our World in Data</a></p>
       </div>
-    {% endcapture %}
-    {% include widgets/widget_content_box.html
-      tag='section'
-      panel_class='panel panel-selector'
-      title='Enter countries in your sample:'
-      title_i18n_key='input_title'
-      title_tone='subtle'
-      body=selector_panel_body
-    %}
-    <section class="tool-data-meta tool-data-meta-inline" aria-live="polite">
-      <p id="footer-data-updated"></p>
-      <p id="footer-latest-year"></p>
-      <p id="footer-data-source"></p>
-    </section>
-    </main>
+
+    </div>
   </div>
 
-  <!-- ── Results ──────────────────────────────────────────────────── -->
-  <section id="results" class="hidden">
-    {% include widgets/widget_section_heading.html
-      title='Results'
-      emphasis='strong'
-      title_i18n_key='results_title'
-    %}
+  <section id="results" class="content-shell hidden" aria-labelledby="results-title">
+    {% include widgets/widget_section_heading.html title='Results' title_id='results-title' title_i18n_key='results_title' %}
 
     {% capture results_tabs %}
-      <button class="shared-tab" role="tab" aria-selected="true"
-        aria-controls="results-tab-hdi" data-result-tab="hdi"
-        data-i18n="results_tab_hdi">HDI bias</button>
-      <button class="shared-tab" role="tab" aria-selected="false"
-        aria-controls="results-tab-income" data-result-tab="income"
-        data-i18n="results_tab_income">Income groups</button>
+      <button class="shared-tab" role="tab" aria-selected="true" aria-controls="results-tab-hdi" data-i18n="results_tab_hdi">HDI bias</button>
+      <button class="shared-tab" role="tab" aria-selected="false" aria-controls="results-tab-income" data-i18n="results_tab_income">Income groups</button>
     {% endcapture %}
 
-    {% capture results_tabs_content %}
-      <div id="results-tab-hdi" role="tabpanel">
-        <div class="results-grid">
-
-          <!-- Stats card -->
-          {% capture stats_card_body %}
-            <div class="shared-results-table-wrap shared-results-table-wrap--full shared-results-table-wrap--no-scroll">
-              <table id="stats-table" class="shared-results-table shared-results-table--full shared-results-table--zebra shared-results-table--hover">
-                <thead>
-                  <tr>
-                    <th data-i18n="th_stat">Statistic</th>
-                    <th data-i18n="th_value">Value</th>
-                  </tr>
-                </thead>
-                <tbody id="stats-body"></tbody>
-              </table>
-            </div>
-            <p id="stats-method-note" class="stats-method-note" hidden></p>
-            <p id="stats-interpretation" class="interpretation"></p>
-          {% endcapture %}
-          {% include widgets/widget_content_box.html
-            tag='div'
-            panel_class='card card-stats'
-            title='Model Statistics'
-            title_i18n_key='stats_title'
-            title_tag='h3'
-            title_class='shared-plot-title'
-            header_class='card-headline shared-plot-headline'
-            body=stats_card_body
-            body_class='card-stats-body'
-          %}
-
-          <!-- Scatter + sigmoid chart -->
-          {% capture scatter_note %}<p id="scatter-note" class="chart-note" data-i18n="chart_note_scatter">Points are binary outcomes (0/1); the green line is the fitted logistic probability.</p>{% endcapture %}
-          {% include widgets/widget_plot_card.html
-            tag='div'
-            card_class='card card-chart shared-plot-card'
-            canvas_id='regression-chart'
-            button_id='btn-expand-regression'
-            title='HDI vs Selection Probability'
-            title_i18n_key='chart_title'
-            button_i18n_key='btn_expand_chart'
-            footer_extra=scatter_note
-          %}
-
-          <!-- ROC chart -->
-          {% include widgets/widget_plot_card.html
-            tag='div'
-            card_class='card card-roc shared-plot-card'
-            canvas_id='roc-chart'
-            button_id='btn-expand-roc'
-            title='ROC Curve'
-            title_i18n_key='roc_title'
-            button_i18n_key='btn_expand_chart'
-          %}
-
+    {% capture results_content %}
+      <div id="results-tab-hdi" class="results-grid results-grid--hdi" role="tabpanel">
+        <div class="card result-conclusion">
+          <p id="model-significance" class="significance"></p>
+          <p id="model-conclusion"></p>
+          <p id="method-note" class="shared-notice hidden"></p>
         </div>
+
+        {% capture stats_body %}
+          <div class="shared-results-table-wrap shared-results-table-wrap--full">
+            <table class="shared-results-table shared-results-table--full shared-results-table--num shared-results-table--zebra shared-results-table--hover">
+              <thead>
+                <tr>
+                  <th data-i18n="th_stat">Statistic</th>
+                  <th data-i18n="th_value">Value</th>
+                </tr>
+              </thead>
+              <tbody id="stats-body"></tbody>
+            </table>
+          </div>
+        {% endcapture %}
+        {% include widgets/widget_content_box.html
+          tag='div'
+          panel_class='card result-table'
+          title='Model Statistics'
+          title_i18n_key='stats_title'
+          title_tone='plot'
+          body=stats_body
+        %}
+
+        {% capture scatter_note %}<p id="scatter-note" class="chart-note"></p>{% endcapture %}
+        {% include widgets/widget_plot_card.html
+          tag='div'
+          card_class='card shared-plot-card'
+          canvas_id='regression-chart'
+          button_id='btn-expand-regression'
+          title='HDI vs Selection Probability'
+          title_i18n_key='chart_title'
+          footer_extra=scatter_note
+        %}
+        {% include widgets/widget_plot_card.html
+          tag='div'
+          card_class='card shared-plot-card shared-plot-card--square'
+          canvas_id='roc-chart'
+          button_id='btn-expand-roc'
+          title='ROC Curve'
+          title_i18n_key='roc_title'
+        %}
       </div>
 
-      <div id="results-tab-income" role="tabpanel" class="hidden">
-        <div class="income-grid">
-          {% capture income_summary_body %}
-            <p id="income-summary-line" class="income-summary-line"></p>
-            <div class="shared-results-table-wrap shared-results-table-wrap--full shared-results-table-wrap--no-scroll">
-              <table id="income-table" class="shared-results-table shared-results-table--full shared-results-table--zebra shared-results-table--hover">
+      <div id="results-tab-income" class="hidden" role="tabpanel">
+        <p id="income-error" class="shared-notice hidden"></p>
+        <div id="income-results" class="results-grid results-grid--income">
+          <div class="card result-conclusion">
+            <div id="income-conclusion"></div>
+            <p id="income-excluded" class="shared-notice hidden"></p>
+          </div>
+
+          {% capture income_body %}
+            <div class="shared-results-table-wrap shared-results-table-wrap--full">
+              <table class="shared-results-table shared-results-table--full shared-results-table--num shared-results-table--zebra shared-results-table--hover">
                 <thead>
                   <tr>
                     <th data-i18n="income_th_group">Income group</th>
@@ -270,30 +223,26 @@ custom_js:
                 <tbody id="income-body"></tbody>
               </table>
             </div>
-            <p id="income-interpretation" class="interpretation"></p>
-            <p id="income-excluded" class="income-excluded hidden"></p>
+            <p id="income-flag-note" class="chart-note"><span class="income-flag" aria-hidden="true">●</span> <span data-i18n="income_flag_note">Observed share falls outside the central 95% of the reference distribution.</span></p>
+            <p id="income-summary" class="chart-note"></p>
           {% endcapture %}
           {% include widgets/widget_content_box.html
             tag='div'
-            panel_class='card card-income-stats'
+            panel_class='card result-table'
             title='Income group representation'
             title_i18n_key='income_stats_title'
-            title_tag='h3'
-            title_class='shared-plot-title'
-            header_class='card-headline shared-plot-headline'
-            body=income_summary_body
-            body_class='card-stats-body'
+            title_tone='plot'
+            body=income_body
           %}
 
-          {% capture income_chart_note %}<p id="income-note" class="chart-note" data-i18n="income_chart_note">Violins: reference distribution from random subsampling — what the share of each income group would look like if your N countries were drawn at random (without replacement) from the world. Dots: the share actually observed in input sample. Shaded band marks the central 95%.</p>{% endcapture %}
+          {% capture income_chart_note %}<p class="chart-note" data-i18n="income_chart_note">Violins show the shares of each income group expected if your N countries were drawn at random (without replacement) from the world. The darker band covers the central 95%, and diamonds mark the share observed in the input sample.</p>{% endcapture %}
           {% include widgets/widget_plot_card.html
             tag='div'
-            card_class='card card-chart card-income-chart shared-plot-card'
+            card_class='card shared-plot-card'
             canvas_id='income-chart'
             button_id='btn-expand-income'
             title='Random subsampling distribution vs observed share'
             title_i18n_key='income_chart_title'
-            button_i18n_key='btn_expand_chart'
             footer_extra=income_chart_note
           %}
         </div>
@@ -301,36 +250,29 @@ custom_js:
     {% endcapture %}
 
     {% include widgets/widget_tabbed_box.html
-      tabs=results_tabs
-      content=results_tabs_content
       tablist_id='results-tabs'
       aria_label='Results view'
-      class='results-tabs-shell'
+      aria_label_i18n_key='aria_results_view'
+      tabs=results_tabs
+      content=results_content
       fill=true
     %}
   </section>
 
-  <!-- ── Error modal ──────────────────────────────────────────────── -->
-  <div id="modal-overlay" class="modal-overlay hidden" onclick="UI.closeModal()">
-    <div class="modal" onclick="event.stopPropagation()">
-      <h3 class="shared-card-title" data-i18n="modal_title">Unrecognised countries</h3>
-      <p data-i18n="modal_intro">The following entries could not be matched:</p>
-      <ul id="modal-list"></ul>
-      <p id="modal-suggestions" class="modal-suggestions"></p>
-      <button class="btn-outline" onclick="UI.closeModal()" data-i18n="modal_close">Close</button>
-    </div>
-  </div>
+  <template id="country-template">
+    <label class="shared-checkbox-item">
+      <span class="cb-idx"></span>
+      <input type="checkbox">
+      <span class="cb-name"></span>
+      <span class="cb-meta-wrap">
+        <span class="cb-meta-chip country-chip"></span>
+        <span class="cb-meta-chip country-chip"></span>
+      </span>
+    </label>
+  </template>
 
-  <div id="chart-modal-overlay" class="chart-modal-overlay hidden" onclick="UI.closeChartModal()">
-    <div class="chart-modal" onclick="event.stopPropagation()">
-      <div class="chart-modal-head">
-        <h3 id="chart-modal-title" class="shared-plot-modal-title"></h3>
-        <button class="btn-outline btn-chart-close" type="button" onclick="UI.closeChartModal()" data-i18n="modal_close">Close</button>
-      </div>
-      <p id="chart-modal-help" class="chart-modal-help" data-i18n="chart_modal_help">
-        Wheel to zoom, drag to pan, double click to reset, Esc to close.
-      </p>
-      <canvas id="chart-modal-canvas"></canvas>
-    </div>
-  </div>
+  <template id="income-legend-item">
+    <span class="income-legend-item"><span class="income-swatch"></span><strong></strong> · <span class="income-name"></span></span>
+  </template>
 
+  {% include widgets/widget_modal.html overlay_id='chart-modal-overlay' canvas_id='chart-modal-canvas' %}

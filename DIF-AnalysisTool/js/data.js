@@ -120,14 +120,12 @@
     };
   }
 
+  // Groups of a column, in natural order (2 before 10). Respondents without a value belong to none.
   function groupValues(metaCols, colName) {
-    var vals = metaCols[colName] || [];
-    var seen = [];
-    var set = new Set();
-    vals.forEach(function (v) {
-      if (!set.has(v)) { set.add(v); seen.push(v); }
-    });
-    return seen.sort();
+    var values = new Set(metaCols[colName] || []);
+    values.delete('');
+    values.delete(undefined);
+    return Array.from(values).sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
   }
 
   function filterByNested(parsed, nestedVar, nestedValue) {
@@ -178,8 +176,22 @@
       max_iter: opts.maxIter || 50,
       or_threshold: opts.orThreshold || 1.25,
       p_threshold: opts.pThreshold || 0.05,
+      mh_rule: opts.mhRule || 'mh_bdt',
     };
   }
 
-  window.DIFData = { parse: parse, groupValues: groupValues, filterByNested: filterByNested, buildPayload: buildPayload };
+  // The part of a payload with the items of one dimension.
+  function dimensionPayload(payload, dims, dim) {
+    var responses = {};
+    dims[dim].forEach(function (name) { responses[name] = payload.responses[name]; });
+    return Object.assign({}, payload, { dimension: dim, item_names: dims[dim], responses: responses });
+  }
+
+  window.DIFData = {
+    parse: parse,
+    groupValues: groupValues,
+    filterByNested: filterByNested,
+    buildPayload: buildPayload,
+    dimensionPayload: dimensionPayload,
+  };
 })();

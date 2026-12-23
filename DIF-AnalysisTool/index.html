@@ -1,105 +1,95 @@
 ---
 layout: tool_document
-redirect_path: /psychometric-tools/DIF-AnalysisTool
-meta_title: DIF-AnalysisTool - Differential Item Functioning Analysis (MH & TSW)
-meta_description: Detect Differential Item Functioning using Mantel-Haenszel and TSW likelihood-ratio tests with iterative purification, multi-group and nested-group support. Runs entirely in the browser via Pyodide.
+meta_title: DIF-AnalysisTool — Differential Item Functioning Analysis (MH & TSW)
+title_i18n_key: page_title
+meta_description: Detect Differential Item Functioning using Mantel-Haenszel with iterative purification and TSW likelihood-ratio tests with forward-MPT anchor selection, with multi-group and nested-group support. Runs entirely in the browser via Pyodide.
 og_title: DIF-AnalysisTool - DIF analysis via Mantel-Haenszel and TSW
-webapp_description: Interactive DIF analysis tool using Mantel-Haenszel and TSW (Thissen-Steinberg-Wainer) likelihood-ratio tests with iterative purification.
-header_title: DIF-AnalysisTool
 header_subtitle: Differential Item Functioning analysis via Mantel-Haenszel and TSW
-intro_title: About this tool
-intro_text: DIF-AnalysisTool detects items that function differently across groups using Mantel-Haenszel and TSW likelihood-ratio tests with iterative purification. Supports dichotomous and polytomous items, multiple groups, and nested group structures. Runs entirely in the browser.
+header_subtitle_i18n_key: site_subtitle
+intro_title: What does this tool do?
 intro_title_i18n_key: intro_title
+intro_text: "<abbr title=\"Differential Item Functioning\">DIF</abbr>-AnalysisTool detects items that function differently across groups using two complementary methods. The <strong>Mantel-Haenszel (<abbr title=\"Mantel-Haenszel\">MH</abbr>)</strong> test is suitable for both dichotomous and polytomous items with any number of groups. The <strong><abbr title=\"Thissen-Steinberg-Wainer\">TSW</abbr> likelihood-ratio test</strong> is based on Item Response Theory (<abbr title=\"Item Response Theory\">IRT</abbr>) with the Graded Response Model (<abbr title=\"Graded Response Model\">GRM</abbr>) and compares item parameters between groups directly.<br><br><h4>How to use it</h4><ol><li>Upload a <strong>CSV or TXT file</strong> with one row per respondent. Item columns must follow the naming convention <em>LetterNumber</em> (e.g., A1, A2, B1, B2…), where the letter identifies the dimension and the number identifies the item within it. Sample files: <a class=\"link-badge\" href=\"/psychometric-tools/DIF-AnalysisTool/sample_data/synthetic_dichotomous.csv\" download>⬇ synthetic_dichotomous.csv</a> <a class=\"link-badge\" href=\"/psychometric-tools/DIF-AnalysisTool/sample_data/synthetic_polytomous.csv\" download>⬇ synthetic_polytomous.csv</a><br>Both are synthetic, with DIF built into known items so you can check the results. The dichotomous file has DIF in A2, A4, A6, and A8. In the polytomous file, with <code>region</code> as the nested variable, A2 and B3 have DIF in both regions, and A4 and A6 only in North.</li><li>Select the <strong>grouping variable</strong> (column containing group membership) and, optionally, a <strong>nested grouping variable</strong> (e.g., country) to run the analysis separately for each level of that variable.</li><li>Choose the <strong>analysis method</strong>: MH only, TSW only, or both. When running both, the items that MH leaves free of DIF after purification are used as fixed TSW anchors; those flagged by the Breslow-Day trend test are left out too.</li><li>Adjust the <strong>classification thresholds</strong> and the <strong>maximum number of purification iterations</strong>, then click <strong>Run analysis</strong>.</li></ol><strong>Note:</strong> TSW requires at least 800 respondents per group. All computation runs in your browser via Pyodide, so performance depends on your device's resources. With very large samples, it may take several minutes. You can cancel a running analysis at any time."
 intro_text_i18n_key: intro_text
-with_analysis_panels: true
 with_sim_status: true
 with_drop_zone: true
-with_progress_bar: true
-footer_report_enabled: true
-footer_report_label: Report problem
-footer_credits_html: |
-  <p id="footer-app-updated">Author: <a href="https://enheragu.github.io/" target="_blank" rel="noopener noreferrer">Enrique Heredia-Aguado</a></p>
+with_pyodide_runtime: true
 custom_css:
   - css/style.css
 custom_js:
   - js/i18n.js
-  - /psychometric-tools/assets/publications-config.js
   - js/data.js
-  - js/workers.js
   - js/mh.js
   - js/tsw.js
+  - js/workers.js
   - js/app.js
 ---
-<!--THEME_BODY-->
   <div class="content-shell">
-    <main>
+    <div class="shared-controls-grid dif-setup">
 
-      {% capture setup_body %}
+      {% capture data_body %}
         <div class="panel-block">
-          <label class="section-label" data-i18n="upload_label">Upload data file</label>
-          {% capture dif_drop_buttons %}<p class="drop-zone-or" data-i18n="upload_or">or</p><div class="drop-zone-btns"><button id="dif-browse-btn" class="btn-secondary btn-sm" type="button" data-i18n="upload_btn">Browse file</button><button id="dif-load-dichot-btn" class="btn-ghost btn-sm" type="button" data-i18n="load_dichot_btn">Load dichotomous example</button><button id="dif-load-poly-btn" class="btn-ghost btn-sm" type="button" data-i18n="load_poly_btn">Load polytomous example</button></div>{% endcapture %}
+          <span class="shared-block-label" data-i18n="upload_label">Upload data file</span>
+          {% capture example_buttons %}
+            <button id="dif-load-dichot-btn" class="btn-ghost btn-sm" type="button" data-i18n="load_dichot_btn">Load dichotomous example</button>
+            <button id="dif-load-poly-btn" class="btn-ghost btn-sm" type="button" data-i18n="load_poly_btn">Load polytomous example</button>
+          {% endcapture %}
           {% include widgets/widget_drop_zone.html
             zone_id="dif-drop-zone"
-            aria_label="Upload data file"
             icon_html="📂"
-            hint_text="Drag & drop or click to select a .csv or .txt file"
-            slot_buttons=dif_drop_buttons
+            hint_text="Drag & drop or click to select a CSV or TXT file"
+            hint_i18n_key="upload_hint"
+            browse_text="Browse file"
+            browse_i18n_key="upload_btn"
+            accept=".csv,.txt"
+            slot_buttons=example_buttons
           %}
-          <input id="dif-file-input" type="file" accept=".csv,.txt" style="display:none" aria-hidden="true">
-          <p id="dif-status" class="dif-status dif-status--idle"></p>
-          <p id="dif-size-warn" class="dif-size-warn hidden"></p>
-        </div>
-
-        <div class="panel-block">
-          <div class="form-row single">
-            <div class="form-field">
+          <p id="dif-status" class="shared-status-hint" aria-live="polite"></p>
+          <div class="shared-field-grid">
+            <div class="shared-field">
               <label for="dif-delimiter" data-i18n="delimiter_label">Delimiter</label>
               <select id="dif-delimiter">
                 <option value="auto">Auto</option>
-                <option value=",">,  (comma)</option>
-                <option value=";">; (semicolon)</option>
-                <option value="&#9;">⇥ (tab)</option>
+                <option value="," data-i18n="delimiter_comma">Comma (,)</option>
+                <option value=";" data-i18n="delimiter_semicolon">Semicolon (;)</option>
+                <option value="&#9;" data-i18n="delimiter_tab">Tab</option>
               </select>
             </div>
-          </div>
-          <div class="form-row single" style="margin-top:.6rem">
-            <div class="form-field">
-              <label for="dif-group-var" data-i18n="group_var_label">Grouping variable</label>
-              <select id="dif-group-var" disabled></select>
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-field">
-              <label for="dif-group-ref" data-i18n="group_ref_label">Reference group</label>
-              <select id="dif-group-ref" disabled></select>
-            </div>
-            <div class="form-field">
-              <label for="dif-group-foc" data-i18n="group_foc_label">Focal group</label>
-              <select id="dif-group-foc" disabled></select>
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-field">
-              <label for="dif-nested-var" data-i18n="nested_var_label">Nested grouping variable (optional)</label>
-              <select id="dif-nested-var" disabled>
-                <option value="">—</option>
-              </select>
-              <p class="hint" data-i18n="nested_var_hint"></p>
-            </div>
-            <div class="form-field">
+            <div class="shared-field">
               <label for="dif-item-type" data-i18n="item_type_label">Item type</label>
               <select id="dif-item-type">
                 <option value="auto" data-i18n="item_type_auto">Auto-detect</option>
                 <option value="dichot" data-i18n="item_type_dichot">Dichotomous (0/1)</option>
-                <option value="polytomus" data-i18n="item_type_polytomus">Polytomous</option>
+                <option value="polytomus" data-i18n="item_type_polytomus">Polytomous (ordered categories)</option>
               </select>
-              <p id="dif-type-detected" class="type-detected-note"></p>
+              <p id="dif-type-detected" class="hint"></p>
             </div>
           </div>
-          <div id="dif-nested-filter-wrap" class="form-row single hidden">
-            <div class="form-field">
+        </div>
+
+        <div class="panel-block">
+          <div class="shared-field-grid">
+            <div class="shared-field shared-field--wide">
+              <label for="dif-group-var" data-i18n="group_var_label">Grouping variable</label>
+              <select id="dif-group-var" disabled></select>
+            </div>
+            <div class="shared-field">
+              <label for="dif-group-ref" data-i18n="group_ref_label">Reference group</label>
+              <select id="dif-group-ref" disabled></select>
+            </div>
+            <div class="shared-field">
+              <label for="dif-group-foc" data-i18n="group_foc_label">Focal group</label>
+              <select id="dif-group-foc" disabled></select>
+            </div>
+            <div class="shared-field">
+              <label for="dif-nested-var" data-i18n="nested_var_label">Nested grouping variable (optional)</label>
+              <select id="dif-nested-var" disabled>
+                <option value="">—</option>
+              </select>
+              <p class="hint" data-i18n="nested_var_hint">Higher-level grouping (e.g., country). Analysis runs separately within each level.</p>
+            </div>
+            <div class="shared-field">
               <label for="dif-nested-filter" data-i18n="nested_filter_label">Run only for</label>
-              <select id="dif-nested-filter">
+              <select id="dif-nested-filter" disabled>
                 <option value="" data-i18n="nested_filter_all">All levels</option>
               </select>
             </div>
@@ -107,121 +97,95 @@ custom_js:
         </div>
       {% endcapture %}
       {% include widgets/widget_content_box.html
-        tag='section'
-        panel_class='panel panel-setup'
+        panel_class='panel'
         title='Data & Setup'
         title_id='setup-title'
+        title_i18n_key='setup_title'
         title_tone='primary'
-        body=setup_body
+        body=data_body
       %}
 
       {% capture method_body %}
         <div class="panel-block">
-          <span class="section-label" data-i18n="method_label">Analysis method</span>
-          <div class="method-options" role="radiogroup">
-            <label>
-              <input type="radio" name="dif-method" id="dif-method-mh" value="mh">
-              <span data-i18n="method_mh">MH only</span>
-            </label>
-            <label>
-              <input type="radio" name="dif-method" id="dif-method-tsw" value="tsw">
-              <span data-i18n="method_tsw">TSW only</span>
-            </label>
-            <label>
-              <input type="radio" name="dif-method" id="dif-method-both" value="both" checked>
-              <span data-i18n="method_both">MH + TSW</span>
-            </label>
+          <span id="dif-method-label" class="shared-block-label" data-i18n="method_label">Analysis method</span>
+          <div class="shared-segmented-group shared-segmented-fill" role="radiogroup" aria-labelledby="dif-method-label">
+            <label class="shared-segmented-option"><input type="radio" name="dif-method" value="mh"><span data-i18n="method_mh">MH only</span></label>
+            <label class="shared-segmented-option"><input type="radio" name="dif-method" value="tsw"><span data-i18n="method_tsw">TSW only</span></label>
+            <label class="shared-segmented-option"><input type="radio" name="dif-method" value="both" checked><span>MH + TSW</span></label>
           </div>
-          <p id="dif-method-desc" class="hint" style="margin-top:.55rem"></p>
+          <p id="dif-method-desc" class="hint"></p>
         </div>
 
         <div class="panel-block">
-          <div class="form-row">
-            <div class="form-field">
+          <div class="shared-field-grid">
+            <div class="shared-field">
               <label for="dif-or-thr" data-i18n="or_threshold_label">OR threshold</label>
-              <input id="dif-or-thr" type="number" min="1.01" max="3" step="0.01" value="1.25">
-              <p class="hint" data-i18n="or_threshold_hint"></p>
+              {%- comment -%} lang="en": Firefox writes the decimals by the language of the field, and every figure of the page has a point. {%- endcomment -%}
+              <input id="dif-or-thr" type="number" lang="en" min="1.01" max="3" step="0.01" value="1.25">
+              <p class="hint" data-i18n="or_threshold_hint">Item flagged as variant if OR &gt; threshold or OR &lt; 1/threshold</p>
             </div>
-            <div class="form-field">
+            <div class="shared-field">
               <label for="dif-p-thr" data-i18n="p_threshold_label">Corrected p threshold</label>
-              <input id="dif-p-thr" type="number" min="0.001" max="0.2" step="0.005" value="0.05">
+              <input id="dif-p-thr" type="number" lang="en" min="0.001" max="0.2" step="0.001" value="0.05">
             </div>
-          </div>
-          <div class="form-row single" style="margin-top:.5rem">
-            <div class="form-field">
-              <label for="dif-max-iter" data-i18n="max_iter_label">Max. purification iterations</label>
-              <div class="stepper">
-                <button class="btn-stepper" data-step-target="dif-max-iter" data-step="-5" type="button">−</button>
-                <input id="dif-max-iter" type="number" min="1" max="200" value="50">
-                <button class="btn-stepper" data-step-target="dif-max-iter" data-step="5" type="button">+</button>
-              </div>
+            <div class="shared-field shared-field--wide">
+              <label for="dif-mh-rule" data-i18n="mh_rule_label">MH decision rule</label>
+              <select id="dif-mh-rule">
+                <option value="mh_bdt" data-i18n="mh_rule_both">MH or Breslow-Day trend, each at the threshold</option>
+                <option value="mh_bdt_split" data-i18n="mh_rule_split">MH or Breslow-Day trend, each at half the threshold</option>
+                <option value="mh" data-i18n="mh_rule_mh">MH only</option>
+              </select>
+              <p class="hint" data-i18n="mh_rule_hint">MH detects uniform DIF. The Breslow-Day test of trend in odds-ratio heterogeneity (BDT) adds nonuniform DIF, where the odds ratio between groups changes with the score (Penfield, 2003; Prieto-Marañón et al., 2012). Polytomous items are tested on each cumulative split of their categories, as in the Graded Response Model. An item is flagged when either test is significant. The full threshold for each test detects the most DIF; splitting it between the two flags fewer items free of DIF, at the cost of some power.</p>
             </div>
+            {% include widgets/widget_stepper.html
+              field_class="shared-field shared-field--wide"
+              input_id="dif-max-iter"
+              label_text="Max. purification iterations"
+              label_i18n_key="max_iter_label"
+              min="1"
+              max="200"
+              value="50"
+              delta="5"
+            %}
           </div>
         </div>
 
         <div class="panel-block">
-          <div class="run-cancel-row">
-            <button id="dif-run-btn" class="btn-primary" type="button" disabled data-i18n="run_btn">Run analysis</button>
-            <button id="dif-cancel-btn" class="btn-ghost btn-sm dif-cancel-btn hidden" type="button" data-i18n="cancel_btn">Cancel</button>
-          </div>
-          <div class="export-row">
-            <button id="dif-export-csv-btn" class="btn-secondary btn-export" type="button" disabled data-i18n="export_csv">Export CSV</button>
-            <button id="dif-export-json-btn" class="btn-secondary btn-export" type="button" disabled data-i18n="export_json">Export JSON</button>
-          </div>
-          <p id="sim-progress" class="sim-progress shared-status-hint" aria-live="polite"></p>
-          {% include widgets/widget_progress_bar.html wrap_id="dif-progress-section" bar_id="dif-progress-bar" style="labeled" label_id="dif-progress-label" hidden=true %}
+          <p id="dif-size-warn" class="shared-notice hidden"></p>
+          {% include widgets/widget_run_block.html
+            run_id="dif-run-btn"
+            run_text="Run analysis"
+            run_i18n_key="run_btn"
+            run_disabled=true
+            cancel_id="dif-cancel-btn"
+            csv_id="dif-export-csv-btn"
+            json_id="dif-export-json-btn"
+            progress=true
+          %}
         </div>
       {% endcapture %}
       {% include widgets/widget_content_box.html
-        tag='section'
-        panel_class='panel panel-method'
+        panel_class='panel'
         title='Method & Configuration'
         title_id='method-title'
+        title_i18n_key='method_title'
         title_tone='primary'
         body=method_body
       %}
 
-    </main>
+    </div>
 
-    <div id="dif-warnings" class="dif-warnings hidden"></div>
-
+    <section id="dif-results" class="dif-results hidden" aria-labelledby="results-title">
+      {% include widgets/widget_section_heading.html
+        title='Results'
+        title_id='results-title'
+        title_i18n_key='results_title'
+      %}
+      <div id="dif-level-nav" class="dif-level-nav hidden">
+        <label id="dif-level-label" for="dif-level"></label>
+        <select id="dif-level"></select>
+        <span id="dif-level-count" class="hint"></span>
+      </div>
+      <div id="dif-level-results" class="dif-level-results"></div>
+    </section>
   </div>
-
-  <section id="dif-results-section" class="hidden">
-    {% include widgets/widget_section_heading.html
-      title='Results'
-      title_id='results-title'
-      title_i18n_key='results_title'
-    %}
-
-    {% capture mh_body %}
-      <div id="dif-mh-results"></div>
-    {% endcapture %}
-    {% include widgets/widget_content_box.html
-      tag='section'
-      panel_id='dif-mh-panel'
-      panel_class='panel'
-      title='Mantel-Haenszel results'
-      title_id='mh-results-title'
-      title_i18n_key='mh_results_title'
-      title_tone='primary'
-      body=mh_body
-      body_class='dif-results-body'
-    %}
-
-    {% capture tsw_body %}
-      <div id="dif-tsw-results"></div>
-      <div id="dif-tsw-summary"></div>
-    {% endcapture %}
-    {% include widgets/widget_content_box.html
-      tag='section'
-      panel_id='dif-tsw-panel'
-      panel_class='panel'
-      title='TSW results'
-      title_id='tsw-results-title'
-      title_i18n_key='tsw_results_title'
-      title_tone='primary'
-      body=tsw_body
-      body_class='dif-results-body'
-    %}
-  </section>

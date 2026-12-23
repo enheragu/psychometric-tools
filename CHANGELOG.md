@@ -10,11 +10,45 @@ existed were reconstructed from the git history.
 Versioning note: minor releases mark visible feature jumps; patch releases cover bugfixes and
 maintenance updates, including text and style polish that does not change behavior.
 
+## [Unreleased]
+
+## [1.6.0](https://github.com/enheragu/psychometric-tools/releases/tag/v1.6.0) - 2026-12-23
+- Feature: TSW alone chooses its anchor items with the iterative forward MPT method (Kopf, Zeileis, and Strobl, 2015). The previous search used all the other items as anchors, which flags items free of DIF when DIF favors one group. Verdicts can change.
+- Feature: MH is combined with the Breslow-Day trend test, which detects the nonuniform DIF that MH misses, also in polytomous items. Verdicts can change, and the items it flags no longer serve as TSW anchors.
+- Feature: the exports of DIF-AnalysisTool say which groups and level each result compares, and there is a CSV for each dimension.
+- Feature: DIF-AccumulationTool simulates in the background, about 30 times faster, with its progress and a button to cancel. It also honors its maximum of 10 000 simulations, which was cut at 1000.
+- Feature: DIF-AccumulationTool says when the results no longer match the configuration, and its exports add the number of simulations, the means, and the effect size.
+- Feature: every chart opens in a window with zoom.
+- Feature: C-NRSBTool shows the country names in Spanish in the Spanish version.
+- Change: MH for dichotomous items corrects for multiple comparisons with Holm instead of Bonferroni, like polytomous items and TSW. It can only flag more items.
+- Change: the exports of C-NRSBTool lose two fields that always had the same value.
+- Performance: TSW and its anchor search run several times faster, with only small numerical differences in the results.
+- Performance: the map of C-NRSBTool is 25 times lighter and no longer depends on another server.
+- UI: the three tools use the same pieces of the shared theme (run button, tables, tabs, notices), so they look and behave alike, also on phones, with the keyboard, and in the dark theme. Errors appear on the page instead of in browser dialogs.
+- UI: the tables of DIF-AnalysisTool start with the verdict and the tests, with a glossary of the columns, and show small p-values in scientific notation instead of 0.0000.
+- UI: the map of C-NRSBTool takes the whole width on phones, where it was too narrow to use, and the wheel zooms it only after a click, so it no longer traps the page.
+- UI: the list of countries of C-NRSBTool can be filtered by ISO code, and a country marked in it no longer jumps to the top.
+- Bugfix: in MH + TSW, the tests of each item compared it with the wrong model, so items free of DIF could appear significant. They now agree with mirt on the examples. The verdicts do not change.
+- Bugfix: UDTFR, a test-level effect size of TSW, let items with DIF in opposite directions cancel each other out. It is now the sum of UIDN, as in mirt. The verdicts do not change.
+- Bugfix: the help of SIDS gave its sign the wrong way around. Positive values mean higher expected scores in the focal group.
+- Bugfix: DIF-AnalysisTool ignored the nested variable when comparing with all the other groups, and took empty cells as one more group.
+- Bugfix: DIF-AnalysisTool kept the results of the previous file after loading another one, and canceling an analysis did not stop the loading of Python.
+- Bugfix: DIF-AccumulationTool erased the parameters already entered when the number of items changed, rounded the thresholds to two decimals, and accepted pasted items with impossible values.
+- Bugfix: each cumulative curve of DIF-AccumulationTool had the name of the category below its own (P≥1 instead of P≥2).
+- Bugfix: C-NRSBTool counted territories without HDI data that the analysis left out, and took an incomplete name as the first country that starts like it. It now says which names it does not add.
+- Bugfix: the exports of C-NRSBTool drew new random subsamples, so their figures could differ from the ones on the page.
+- Bugfix: the number fields of the DIF tools use a decimal point in every browser, and the arrows of the p-value threshold no longer skip 0.01 and 0.05.
+- Bugfix: parts of the Spanish version were still in English, and two labels showed their internal key.
+- Bugfix: search engines got wrong addresses for the English and Spanish versions of the pages.
+- Docs: script that reproduces the item tests of MH + TSW with mirt, so the table can be checked.
+- Docs: clearer texts in the three tools, with the English and the Spanish in sync, and a shorter form to report a problem.
+- Docs: the affiliations in the citation metadata are in Spanish, as both universities ask for in publications.
+
 ## [1.5.0](https://github.com/enheragu/psychometric-tools/releases/tag/v1.5.0) - 2026-11-06
 - License: the code is released under the MIT License, except the C-NRSBTool country indicators, which keep the licenses of UNDP and the World Bank (v1.0.0 was deposited in Zenodo under CC BY 4.0).
 - Data: DIF-AnalysisTool examples are now synthetic, with DIF built into known items so results can be checked. The previous files, and two result tables the tool did not use, were removed because their terms do not clearly allow redistribution.
 - Bugfix: TSW stopped with an error on any polytomous data since v1.4.0, because the starting point of the fit carried only two parameters per item. Those analyses run again; dichotomous items are unaffected.
-- Bugfix: the logistic regression of C-NRSBTool stopped before reaching the maximum-likelihood estimate, so coefficients and p-values were wrong and a clear relationship could read as not significant (one 20-country list goes from β₁ = 3.13, p = .071 to β₁ = 13.20, p < .001). It now fits by IRLS. When the groups are separated and that estimate does not exist, it uses Firth's penalized likelihood and says so; lists with a single selected or non-selected country are not fitted.
+- Bugfix: the logistic regression of C-NRSBTool stopped before reaching the maximum-likelihood estimate, so coefficients and p-values were wrong, and a clear relationship could appear not significant (in one 20-country list, p = .071 becomes p < .001). It now fits by IRLS. When the groups are separated and that estimate does not exist, it uses Firth's penalized likelihood and says so. Lists with a single selected or non-selected country are not fitted.
 - Docs: DIF-AnalysisTool described MH + TSW as recomputing anchors, but it takes the items free of DIF in MH as fixed anchors, so the verdict comes from MH. The description now says so.
 - Docs: citation metadata, Zenodo DOI badge, *How to cite* section and this changelog.
 
@@ -36,7 +70,7 @@ maintenance updates, including text and style polish that does not change behavi
 
 ## [1.3.0](https://github.com/enheragu/psychometric-tools/releases/tag/v1.3.0) - 2026-05-04
 - Feature: new DIF-AnalysisTool, which detects Differential Item Functioning with Mantel-Haenszel and TSW likelihood-ratio tests with iterative purification, for multiple and nested groups, running entirely in the browser. Includes example datasets.
-- UI: og-images, favicons, sitemap and related-work references updated for the new tool; translated texts support abbreviations.
+- UI: og-images, favicons, sitemap and related-work references updated for the new tool; abbreviations in the translated texts show their full name on hover.
 - Bugfix: the scheduled HDI update pointed to wrong paths and never ran; it now runs and also updates the income groups.
 
 ## [1.2.0](https://github.com/enheragu/psychometric-tools/releases/tag/v1.2.0) - 2026-04-30
@@ -47,7 +81,7 @@ maintenance updates, including text and style polish that does not change behavi
 - Bugfix: switching language re-renders the tools correctly.
 
 ## [1.1.0](https://github.com/enheragu/psychometric-tools/releases/tag/v1.1.0) - 2026-04-12
-- Feature: C-NRSBTool also analyses World Bank income groups, with an HDI/income colour mode in the country map.
+- Feature: C-NRSBTool also analyzes World Bank income groups, with an HDI/income color mode in the country map.
 - Feature: DIF-AccumulationTool supports dichotomous items (2PL model, with its own example) and reports the group difference as Cohen's d.
 
 ## [1.0.1](https://github.com/enheragu/psychometric-tools/releases/tag/v1.0.1) - 2026-04-06

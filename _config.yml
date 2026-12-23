@@ -1,4 +1,4 @@
-title: psychometric-tools
+title: Psychometric Tools
 url: https://enheragu.github.io
 baseurl: /psychometric-tools
 
@@ -7,33 +7,29 @@ plugins:
 
 remote_theme: enheragu/tool-pages-theme
 
-shared_assets_base: /psychometric-tools/assets/shared
+google_analytics: G-68Q3YFYBS9
 
-defaults:
-  - scope:
-      path: ""
-      type: pages
-    values:
-      lang: en
-      compact_mode: true
-      project: psychometric-tools
-      tool_name: Psychometric Tools
-      analytics_measurement_id: G-68Q3YFYBS9
-      intro_inline_cite: true
-      footer_related_contextual: true
-      with_tools_nav: true
-      with_analysis_panels: true
-      with_chart_interactions: true
-      with_publication_ui: true
-  - scope:
-      path: "C-NRSBTool"
-    values:
-      header_supertitle: Psychometric Tools
-  - scope:
-      path: "DIF-AnalysisTool"
-    values:
-      header_supertitle: Psychometric Tools
-  - scope:
-      path: "DIF-AccumulationTool"
-    values:
-      header_supertitle: Psychometric Tools
+# Footer "Idea by" credit shared by the tools (see the theme's tool_footer_credit.html).
+footer_credit_defaults:
+  idea:
+    name: Alejandro Rujano
+    url: https://fantasmamecanico.wordpress.com/
+
+# The tools of this site, in the order of the landing page and of the menu. They are written only here: the cards of the
+# landing page, the menu, the sitemap, and the name of the site over the title of each tool come from this list
+# (tool-pages-theme, widgets/widget_tool_cards.html). The picture of a card is the assets/og-image(-light).svg of its tool.
+tools_title_en: Psychometric tools
+tools_title_es: Herramientas psicométricas
+tools:
+  - path: /C-NRSBTool/
+    name: C-NRSBTool
+    text_en: "Check whether your country sample is systematically biased by development level (HDI) or by World Bank income group, with logistic regression, ROC analysis, a random-subsampling reference distribution, and interactive selection."
+    text_es: "Comprueba si tu muestra de países está sesgada de forma sistemática por nivel de desarrollo (IDH) o por grupo de renta del Banco Mundial, con regresión logística, análisis ROC, distribución de referencia por remuestreo aleatorio y selección interactiva."
+  - path: /DIF-AnalysisTool/
+    name: DIF-AnalysisTool
+    text_en: "Detect Differential Item Functioning using Mantel-Haenszel with iterative purification and TSW likelihood-ratio tests with forward-MPT anchor selection. Supports dichotomous and polytomous items, multiple groups, and nested group structures."
+    text_es: "Detecta el Funcionamiento Diferencial de Ítems mediante Mantel-Haenszel con purificación iterativa y tests TSW de razón de verosimilitudes con selección de anclas forward-MPT. Soporta ítems dicotómicos y politómicos, múltiples grupos y estructuras de grupos anidados."
+  - path: /DIF-AccumulationTool/
+    name: DIF-AccumulationTool
+    text_en: "Explore how small item-level DIF effects can accumulate into meaningful group differences in total test scores."
+    text_es: "Explora cómo los efectos DIF pequeños de cada ítem pueden acumularse y producir diferencias relevantes entre grupos en la puntuación total."

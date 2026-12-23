@@ -1,12 +1,16 @@
 (function () {
   if (window.DIFTSWRunner) return;
 
-  var TSW_PY = `
+  var PYTHON = `
 import json
 import numpy as np
 from scipy.optimize import minimize
 from scipy.stats import chi2 as _chi2
 from scipy.special import roots_hermitenorm
+try:
+    from js import report_progress  # of the page
+except ImportError:
+    report_progress = lambda fits: None
 
 def _holm_correction(p_vals):
     n = len(p_vals)
@@ -150,6 +154,24 @@ def _extend_x0(base_x0, n_items, n_cats_list, n_groups, old_free_set, new_j):
     new_parts = free_parts[:ins] + [new_p] + free_parts[ins:]
     return np.concatenate([shared] + new_parts + [grp_sec])
 
+def _shrink_x0(base_x0, pooled_x0, n_items, n_cats_list, n_groups, old_free_set, drop_j):
+    """Remove the free focal params of item drop_j; its shared params start from pooled_x0."""
+    nip = [_nip(K) for K in n_cats_list]
+    n_shared = sum(nip)
+
+    shared = base_x0[:n_shared].copy()
+    item_off = sum(nip[:drop_j])
+    shared[item_off:item_off + nip[drop_j]] = pooled_x0[item_off:item_off + nip[drop_j]]
+
+    off = n_shared
+    free_parts = []
+    for j2 in sorted(old_free_set):
+        sz = nip[j2] * (n_groups - 1)
+        if j2 != drop_j:
+            free_parts.append(base_x0[off:off + sz])
+        off += sz
+    return np.concatenate([shared] + free_parts + [base_x0[off:]])
+
 def _extract_params_for_group(x0, n_items, n_cats_list, n_groups, free_set, g):
     nip = [_nip(K) for K in n_cats_list]
     free_sorted = sorted(free_set)
@@ -180,53 +202,86 @@ def _extract_group_params(x0, n_items, n_cats_list, n_groups, free_set):
 
 # ── Joint log-likelihood ──────────────────────────────────────────────────────
 
-def _neg_loglik(x0, responses_arr, groups_arr, n_groups, n_items,
-                n_cats_list, min_cats, theta_base, weights_base, free_set):
+def _neg_loglik_grad(x0, responses_arr, groups_arr, n_groups, n_items,
+                     n_cats_list, min_cats, theta_base, weights_base, free_set):
+    """Negative marginal log-likelihood and its analytic gradient (same parametrisation
+    as _decode_params). The gradient spares L-BFGS-B one likelihood per parameter."""
     nip = [_nip(K) for K in n_cats_list]
     free_sorted = sorted(free_set)
-    off = 0
-    shared_params = []
+    # Slot (start offset) of the parameters each group uses for each item.
+    shared_off, off = [], 0
     for j in range(n_items):
-        shared_params.append(_decode_params(x0[off:off + nip[j]], n_cats_list[j]))
+        shared_off.append(off)
         off += nip[j]
-    focal_params = {}
+    focal_off = {}
     for j in free_sorted:
-        focal_params[j] = {}
         for gi in range(1, n_groups):
-            focal_params[j][gi] = _decode_params(x0[off:off + nip[j]], n_cats_list[j])
+            focal_off[(j, gi)] = off
             off += nip[j]
-    grp_params = [(0.0, 1.0)]
-    for _ in range(1, n_groups):
-        mu = float(x0[off])
-        sigma = float(np.exp(np.clip(x0[off + 1], -3.0, 3.0)))
-        grp_params.append((mu, sigma))
-        off += 2
-
+    grp_off = off
+    grad = np.zeros(len(x0))
+    log_w = np.log(np.maximum(weights_base, 1e-300))
     total_ll = 0.0
     for g in range(n_groups):
-        mu_g, sigma_g = grp_params[g]
+        if g == 0:
+            mu_g, ls_g = 0.0, 0.0
+        else:
+            mu_g, ls_g = float(x0[grp_off + 2 * (g - 1)]), float(x0[grp_off + 2 * (g - 1) + 1])
+        sigma_g = float(np.exp(np.clip(ls_g, -3.0, 3.0)))
         theta_g = mu_g + sigma_g * theta_base
         mask_g = groups_arr == g
         if not np.any(mask_g):
             continue
         resp_g = responses_arr[mask_g]
         N_g, Q = resp_g.shape[0], len(theta_g)
+        items = []
         log_lik = np.zeros((N_g, Q))
         for j in range(n_items):
-            if j in focal_params and g in focal_params[j]:
-                a_j, b_j = focal_params[j][g]
-            else:
-                a_j, b_j = shared_params[j]
-            P = _get_probs(a_j, b_j, theta_g, n_cats_list[j])
-            resp_j = np.clip(
-                np.array(resp_g[:, j], dtype=int) - min_cats[j], 0, n_cats_list[j] - 1
-            )
+            K = n_cats_list[j]
+            o = focal_off.get((j, g), shared_off[j]) if g > 0 else shared_off[j]
+            v = x0[o:o + nip[j]]
+            a, b = _decode_params(v, K)
+            P = _get_probs(a, b, theta_g, K)
+            resp_j = np.clip(np.array(resp_g[:, j], dtype=int) - min_cats[j], 0, K - 1)
             log_lik += np.log(P[resp_j, :])
-        log_joint = log_lik + np.log(np.maximum(weights_base, 1e-300))[None, :]
+            items.append((j, K, o, v, a, np.asarray(b, dtype=float), P, resp_j))
+        log_joint = log_lik + log_w[None, :]
         mx = log_joint.max(axis=1, keepdims=True)
         marg = np.log(np.exp(log_joint - mx).sum(axis=1)) + mx[:, 0]
         total_ll += marg.sum()
-    return -total_ll
+        post = np.exp(log_joint - marg[:, None])          # posterior over nodes, N_g x Q
+        d_theta = np.zeros(Q)                              # dLL/dtheta at each node
+        for j, K, o, v, a, b, P, resp_j in items:
+            r = np.zeros((K, Q))                           # expected count per category and node
+            np.add.at(r, resp_j, post)
+            z = -a * (theta_g[None, :] - b[:, None])
+            cum = 1.0 / (1.0 + np.exp(np.clip(z, -500.0, 500.0)))   # P(X >= k+1), (K-1) x Q
+            s = cum * (1.0 - cum) * (np.abs(z) < 500.0)
+            if K == 2:
+                # P = [1 - P1, P1] with P1 clipped to [1e-12, 1 - 1e-12]
+                live = (cum[0] > 1e-12) & (cum[0] < 1.0 - 1e-12)
+                h = ((r[1] / P[1] - r[0] / P[0]) * s[0] * live)[None, :]
+            else:
+                P_geq = np.vstack([np.ones((1, Q)), cum, np.zeros((1, Q))])
+                live = (P_geq[:-1] - P_geq[1:]) > 1e-12
+                gc = np.where(live, r / P, 0.0)            # dLL/dP_c
+                h = (gc[1:] - gc[:-1]) * s                 # dLL/dcum_k times its slope term
+            d_a = float(np.sum(h * (theta_g[None, :] - b[:, None])))
+            d_b = -a * h.sum(axis=1)                       # dLL/db_k
+            d_theta += a * h.sum(axis=0)
+            if K == 2:
+                grad[o] -= d_a
+                grad[o + 1] -= d_b[0]
+            else:
+                grad[o] -= d_a * a * (abs(v[0]) < 5.0)
+                grad[o + 1] -= d_b.sum()
+                for i in range(1, K - 1):
+                    grad[o + 1 + i] -= np.exp(np.clip(v[i + 1], -5.0, 5.0)) * d_b[i:].sum() * (abs(v[i + 1]) < 5.0)
+        if g > 0:
+            go = grp_off + 2 * (g - 1)
+            grad[go] -= d_theta.sum()
+            grad[go + 1] -= float(np.dot(d_theta, sigma_g * theta_base)) * (abs(ls_g) < 3.0)
+    return -total_ll, grad
 
 def _build_bounds(n_items, n_cats_list, n_groups, free_set):
     bds = []
@@ -385,9 +440,10 @@ def _fit_model(responses_arr, groups_arr, n_groups, n_items, n_cats_list, min_ca
     bds = _build_bounds(n_items, n_cats_list, n_groups, free_set)
     try:
         res = minimize(
-            _neg_loglik, x0,
+            _neg_loglik_grad, x0,
             args=(responses_arr, groups_arr, n_groups, n_items, n_cats_list, min_cats,
                   theta_base, weights_base, free_set),
+            jac=True,
             method='L-BFGS-B',
             bounds=bds,
             options={'maxiter': maxiter, 'ftol': ftol, 'gtol': 1e-4},
@@ -474,7 +530,7 @@ def _empirical_es(params_ref, params_foc, theta_eap_foc, theta_norm, w_norm, min
         'UETSDS': float(np.mean(np.abs(ETS_diff))),
         'ETSSD': _cohen_d(ETS_foc, ETS_ref),
         'Starks_DTFR': float(np.dot(ETS_diff_n, w_norm)),
-        'UDTFR': float(np.dot(np.abs(ETS_diff_n), w_norm)),
+        'UDTFR': float(sum(r['UIDN'] for r in item_es)),   # by item, so they do not cancel out as in UETSDN
         'UETSDN': float(np.dot(np.abs(ETS_diff_n), w_norm)),
         'theta_maxD_test': float(theta_eap_foc[idx_test]),
         'test_maxD': float(ETS_diff[idx_test]),
@@ -489,7 +545,6 @@ def analyze(payload_json):
     responses_dict = payload['responses']
     groups = np.array(payload['groups'], dtype=int)
     dimension = payload.get('dimension', None)
-    max_iter = int(payload.get('max_iter', 50))
     p_thr = float(payload.get('p_threshold', 0.05))
     mh_anchor_names = payload.get('anchor_items', None)
 
@@ -523,7 +578,7 @@ def analyze(payload_json):
 
     # MH-anchored mode: when the caller supplies a non-DIF item list (e.g. from a
     # prior Mantel-Haenszel screen), treat those as fixed anchors and skip the
-    # internal drop_sequential/purification search. Mirrors the R workflow in
+    # anchor selection. Mirrors the R workflow in
     # mirt::multipleGroup(invariance=c(anchor_items, 'free_means', 'free_variances')).
     mh_anchors = None
     if mh_anchor_names and isinstance(mh_anchor_names, list):
@@ -540,166 +595,159 @@ def analyze(payload_json):
     inv_ll, inv_x0, _ = _fit_model(
         responses_arr, groups_arr, n_groups, n_items, n_cats_list, min_cats,
         theta_base, weights_base, free_set=set(), x0=em_x0, maxiter=200)
-    n_inv = _count_params(n_items, n_cats_list, n_groups, set())
-    sabic_inv = _sabic(inv_ll, n_inv, N)
 
-    # ── Step 2: First pass — test each item against invariant model ───────────
-    item_stats = [None] * n_items
-    p_raws, x2_vals = [], []
-    unc_x0s = {}  # save unconstrained x0 per item for warm-starting base models
-    for j in range(n_items):
-        x0_j = _extend_x0(inv_x0, n_items, n_cats_list, n_groups, set(), j)
-        unc_ll, unc_x0_j, _ = _fit_model(
-            responses_arr, groups_arr, n_groups, n_items, n_cats_list, min_cats,
-            theta_base, weights_base, free_set={j}, x0=x0_j, maxiter=120, ftol=1e-6)
-        unc_x0s[j] = unc_x0_j
-        n_unc = _count_params(n_items, n_cats_list, n_groups, {j})
-        df = n_unc - n_inv
-        X2 = max(0.0, 2.0 * (inv_ll - unc_ll))
-        p = float(_chi2.sf(X2, df=max(df, 1)))
-        sabic_unc = _sabic(unc_ll, n_unc, N)
-        p_raws.append(p)
-        x2_vals.append(X2)
-        item_stats[j] = {'X2': X2, 'df': int(df), 'p_raw': p, 'delta_SABIC': sabic_inv - sabic_unc}
+    all_items = set(range(n_items))
+    df_item = [_nip(K) * (n_groups - 1) for K in n_cats_list]
 
-    adj_p = _holm_correction(p_raws)
-    for j in range(n_items):
-        item_stats[j]['p_adj'] = float(adj_p[j])
+    # Fitted models, keyed by the set of items whose parameters are equal across groups.
+    fits = {frozenset(all_items): (inv_ll, inv_x0)}
 
-    # ── Step 3: drop_sequential — release ONE item per iteration (largest X²) ─
-    # Mirrors mirt's drop_sequential with p.adjust='holm'.
-    # When MH anchors are supplied, skip the search entirely.
-    current_dif = set()
-    converged = False
-    iterations = 1
-    base_x0 = inv_x0  # fallback for step 4 if sequential never runs
+    def _fit_constrained(constrained, make_x0):
+        key = frozenset(constrained)
+        if key not in fits:
+            ll, x, _ = _fit_model(
+                responses_arr, groups_arr, n_groups, n_items, n_cats_list, min_cats,
+                theta_base, weights_base, free_set=all_items - key, x0=make_x0(), maxiter=200)
+            fits[key] = (ll, x)
+            report_progress(len(fits))
+        return fits[key]
 
+    def _with_constrained(constrained, j):
+        """Model with item j also constrained, warm-started from the fitted model of the given constrained set."""
+        base_x0, free = fits[frozenset(constrained)][1], all_items - set(constrained)
+        return _fit_constrained(set(constrained) | {j}, lambda: _shrink_x0(
+            base_x0, inv_x0, n_items, n_cats_list, n_groups, free, j))
+
+    def _with_freed(constrained, j):
+        """Model with item j freed, warm-started from the fitted model of the given constrained set."""
+        base_x0, free = fits[frozenset(constrained)][1], all_items - set(constrained)
+        return _fit_constrained(set(constrained) - {j}, lambda: _extend_x0(
+            base_x0, n_items, n_cats_list, n_groups, free, j))
+
+    def _anchor_tests(anchor, untested=None):
+        """LR test of each item given an anchor, as mirt's DIF with scheme='add' and 'drop':
+        items outside the anchor are constrained one at a time and anchor items are freed
+        one at a time. The p-values are Holm-adjusted across the tested items."""
+        anchor = set(anchor)
+        anc_ll = fits[frozenset(anchor)][0]
+        n_anc = _count_params(n_items, n_cats_list, n_groups, all_items - anchor)
+        stats = {}
+        for j in range(n_items):
+            if j == untested:
+                continue
+            if j in anchor:
+                ll_c, ll_f, n_c = anc_ll, _with_freed(anchor, j)[0], n_anc
+            else:
+                ll_c, ll_f, n_c = _with_constrained(anchor, j)[0], anc_ll, n_anc - df_item[j]
+            X2 = max(0.0, 2.0 * (ll_c - ll_f))
+            stats[j] = {'X2': X2, 'df': int(df_item[j]), 'p_raw': float(_chi2.sf(X2, df=df_item[j])),
+                        'delta_SABIC': _sabic(ll_c, n_c, N) - _sabic(ll_f, n_c + df_item[j], N)}
+        tested = sorted(stats)
+        adj_p = _holm_correction([stats[j]['p_raw'] for j in tested])
+        for idx, j in enumerate(tested):
+            stats[j]['p_adj'] = float(adj_p[idx])
+        return stats
+
+    first_anchor = None
+    selection = None
     if mh_anchors is not None:
-        current_dif = set(range(n_items)) - mh_anchors
-        converged = True
+        # ── Steps 2-4 with MH anchors: test each item against the anchored model ──
+        anchor = set(mh_anchors)
+        current_dif = all_items - anchor
+
+        def _mh_x0():
+            x0, freed = inv_x0, set()
+            for j in sorted(current_dif):
+                x0 = _extend_x0(x0, n_items, n_cats_list, n_groups, freed, j)
+                freed = freed | {j}
+            return x0
+
+        _fit_constrained(anchor, _mh_x0)
+        stats = _anchor_tests(anchor)
         iterations = 0
-        seen = set()
-        for j in sorted(current_dif):
-            base_x0 = _extend_x0(base_x0, n_items, n_cats_list, n_groups, seen, j)
-            seen = seen | {j}
     else:
-        best_first = int(np.argmax(x2_vals))
-        if adj_p[best_first] < p_thr:
-            current_dif = {best_first}
-        else:
-            converged = True
-    for it in range(1, max_iter):
-        if converged:
-            break
-        base_ll, base_x0, _ = _fit_model(
-            responses_arr, groups_arr, n_groups, n_items, n_cats_list, min_cats,
-            theta_base, weights_base, free_set=current_dif, maxiter=150, ftol=1e-6)
-        n_base = _count_params(n_items, n_cats_list, n_groups, current_dif)
-        sabic_base = _sabic(base_ll, n_base, N)
+        # ── Step 2: auxiliary tests with each item as the single anchor ───────────
+        # Kopf, Zeileis & Strobl (2015b), tests of type II: aux_p[l, j] is the p-value
+        # of item j with item l as the only anchor (unadjusted, as in the paper).
+        def _single_anchor_x0(l):
+            x0, freed = inv_x0, set()
+            for j in range(n_items):
+                if j != l:
+                    x0 = _extend_x0(x0, n_items, n_cats_list, n_groups, freed, j)
+                    freed = freed | {j}
+            return x0
 
-        test_items = [j for j in range(n_items) if j not in current_dif]
-        if not test_items:
-            converged = True
-            break
+        aux_p = np.full((n_items, n_items), np.nan)
+        for l in range(n_items):
+            ll_l = _fit_constrained({l}, lambda l=l: _single_anchor_x0(l))[0]
+            for j in range(n_items):
+                if j != l:
+                    X2 = max(0.0, 2.0 * (_with_constrained({l}, j)[0] - ll_l))
+                    aux_p[l, j] = float(_chi2.sf(X2, df=df_item[j]))
 
-        p_loop_raw, x2_loop, unc_x0s_loop = [], [], []
-        for j in test_items:
-            test_set = current_dif | {j}
-            x0_j = _extend_x0(base_x0, n_items, n_cats_list, n_groups, current_dif, j)
-            unc_ll, unc_x0_loop_j, _ = _fit_model(
-                responses_arr, groups_arr, n_groups, n_items, n_cats_list, min_cats,
-                theta_base, weights_base, free_set=test_set, x0=x0_j, maxiter=100, ftol=1e-5)
-            unc_x0s_loop.append(unc_x0_loop_j)
-            n_unc_j = _count_params(n_items, n_cats_list, n_groups, test_set)
-            df_j = n_unc_j - n_base
-            X2 = max(0.0, 2.0 * (base_ll - unc_ll))
-            p = float(_chi2.sf(X2, df=max(df_j, 1)))
-            sabic_unc = _sabic(unc_ll, n_unc_j, N)
-            p_loop_raw.append(p)
-            x2_loop.append(X2)
-            # Update per-item stats to reflect the latest test
-            item_stats[j].update({'X2': X2, 'df': int(df_j), 'delta_SABIC': sabic_base - sabic_unc})
+        # ── Step 3: MPT ranking (mean p-value threshold) ──────────────────────────
+        # Threshold: the ceil(k/2)-th largest mean p-value. Criterion: how many of the
+        # item's p-values exceed it. Ties are broken by the larger mean p-value (the paper
+        # breaks them at random) and then by item order, so results are reproducible.
+        others = [[l for l in range(n_items) if l != j] for j in range(n_items)]
+        mean_p = [float(np.mean(aux_p[others[j], j])) if others[j] else 1.0 for j in range(n_items)]
+        threshold = sorted(mean_p, reverse=True)[int(np.ceil(0.5 * n_items)) - 1]
+        criterion = [int(np.sum(aux_p[others[j], j] > threshold)) for j in range(n_items)]
+        ranking = sorted(range(n_items), key=lambda j: (-criterion[j], -mean_p[j], j))
+        selection = {
+            'method': 'forward-MPT', 'threshold': float(threshold),
+            'ranking': [item_names[j] for j in ranking],
+            'criterion': {item_names[j]: criterion[j] for j in range(n_items)},
+            'mean_p': {item_names[j]: mean_p[j] for j in range(n_items)},
+        }
 
-        p_loop_adj = _holm_correction(p_loop_raw)
-        for idx, j in enumerate(test_items):
-            item_stats[j]['p_adj'] = float(p_loop_adj[idx])
+        # ── Step 4: iterative forward anchor ──────────────────────────────────────
+        # Start with the first item of the ranking as the only anchor and add the next one
+        # while the anchor is shorter than the number of items without significant DIF
+        # (Holm-adjusted). The first anchor item is declared DIF-free and is not tested.
+        first_anchor = ranking[0]
+        anchor_seq = [first_anchor]
+        iterations = 0
+        while True:
+            iterations += 1
+            stats = _anchor_tests(anchor_seq, untested=first_anchor)
+            presumed_free = sum(1 for st in stats.values() if st['p_adj'] >= p_thr)
+            if len(anchor_seq) < presumed_free:
+                anchor_seq.append(ranking[len(anchor_seq)])
+            else:
+                break
+        anchor = set(anchor_seq)
+        current_dif = {j for j, st in stats.items() if st['p_adj'] < p_thr}
 
-        # Release the single most significant item if it passes the threshold
-        best_idx = int(np.argmax(x2_loop))
-        if p_loop_adj[best_idx] < p_thr:
-            new_j = test_items[best_idx]
-            current_dif = current_dif | {new_j}
-        else:
-            converged = True
-            break
-        iterations = it + 1
-
-    # ── Step 3b: Iterative purification ──────────────────────────────────────
-    # After drop_sequential, re-test all remaining items simultaneously from the
-    # current anchor model. Add ALL newly significant items at once, then repeat
-    # until the DIF set is stable. Breaks circularity from anchor contamination.
+    converged = True
     all_dif = len(current_dif) == n_items
-    for purify_it in range(max_iter):
-        if all_dif or not current_dif or mh_anchors is not None:
-            break
-        prev_dif = current_dif.copy()
+    item_stats = [None] * n_items
+    for j, st in stats.items():
+        item_stats[j] = st
+    if first_anchor is not None:
+        item_stats[first_anchor] = {'X2': None, 'df': None, 'p_adj': None, 'delta_SABIC': None}
 
-        base_ll, base_x0, _ = _fit_model(
-            responses_arr, groups_arr, n_groups, n_items, n_cats_list, min_cats,
-            theta_base, weights_base, free_set=current_dif, x0=base_x0, maxiter=150, ftol=1e-6)
-        n_base = _count_params(n_items, n_cats_list, n_groups, current_dif)
-        sabic_base = _sabic(base_ll, n_base, N)
+    # ── Step 5: final model ───────────────────────────────────────────────────
+    # Every item without DIF is constrained and every DIF item is freed, anchor items
+    # included. This model gives the parameters and the effect sizes.
+    def _final_x0():
+        x0, constrained = fits[frozenset(anchor)][1], set(anchor)
+        for j in sorted(anchor & current_dif):
+            x0 = _extend_x0(x0, n_items, n_cats_list, n_groups, all_items - constrained, j)
+            constrained = constrained - {j}
+        for j in sorted(all_items - current_dif - anchor):
+            x0 = _shrink_x0(x0, inv_x0, n_items, n_cats_list, n_groups, all_items - constrained, j)
+            constrained = constrained | {j}
+        return x0
 
-        test_items = [j for j in range(n_items) if j not in current_dif]
-        if not test_items:
-            break
-
-        p_purify_raw, x2_purify = [], []
-        for j in test_items:
-            test_set = current_dif | {j}
-            x0_j = _extend_x0(base_x0, n_items, n_cats_list, n_groups, current_dif, j)
-            unc_ll, _, _ = _fit_model(
-                responses_arr, groups_arr, n_groups, n_items, n_cats_list, min_cats,
-                theta_base, weights_base, free_set=test_set, x0=x0_j, maxiter=120, ftol=1e-5)
-            n_unc_j = _count_params(n_items, n_cats_list, n_groups, test_set)
-            df_j = n_unc_j - n_base
-            X2 = max(0.0, 2.0 * (base_ll - unc_ll))
-            p = float(_chi2.sf(X2, df=max(df_j, 1)))
-            sabic_unc = _sabic(unc_ll, n_unc_j, N)
-            p_purify_raw.append(p)
-            x2_purify.append(X2)
-            item_stats[j].update({'X2': X2, 'df': int(df_j), 'delta_SABIC': sabic_base - sabic_unc})
-
-        p_purify_adj = _holm_correction(p_purify_raw)
-        for idx, j in enumerate(test_items):
-            item_stats[j]['p_adj'] = float(p_purify_adj[idx])
-
-        # Add ALL items that pass the threshold simultaneously, extending x0 as we go
-        newly_added = [test_items[idx] for idx, p in enumerate(p_purify_adj) if p < p_thr]
-        if not newly_added:
-            break  # Stable
-        for j in newly_added:
-            base_x0 = _extend_x0(base_x0, n_items, n_cats_list, n_groups, current_dif, j)
-            current_dif = current_dif | {j}
-        all_dif = len(current_dif) == n_items
-        iterations += 1
-
-    all_dif = len(current_dif) == n_items
-
-    # ── Step 4: Fit anchor model ──────────────────────────────────────────────
-    if len(current_dif) > 0 and not all_dif:
-        anc_ll, anc_x0, _ = _fit_model(
-            responses_arr, groups_arr, n_groups, n_items, n_cats_list, min_cats,
-            theta_base, weights_base, free_set=current_dif, x0=base_x0, maxiter=200)
-    else:
-        anc_ll, anc_x0 = inv_ll, inv_x0
+    anc_ll, anc_x0 = _fit_constrained(all_items - current_dif, _final_x0)
 
     params_ref = _extract_params_for_group(anc_x0, n_items, n_cats_list, n_groups, current_dif, 0)
     params_foc = _extract_params_for_group(anc_x0, n_items, n_cats_list, n_groups, current_dif, 1)
     grp_params = _extract_group_params(anc_x0, n_items, n_cats_list, n_groups, current_dif)
     mu_foc, sigma_foc = grp_params[1]
 
-    # ── Step 5: EAP scores for focal group ────────────────────────────────────
+    # ── Step 6: EAP scores for focal group ────────────────────────────────────
     foc_mask = groups_arr == 1
     foc_resp = responses_arr[foc_mask]
     theta_foc_grid = mu_foc + sigma_foc * theta_base
@@ -710,7 +758,7 @@ def analyze(payload_json):
     dens = np.exp(-0.5 * ((theta_norm - foc_mean_obs) ** 2)) / np.sqrt(2.0 * np.pi)
     w_norm = dens / dens.sum()
 
-    # ── Step 6: empirical_ES ──────────────────────────────────────────────────
+    # ── Step 7: empirical_ES ──────────────────────────────────────────────────
     item_es, test_es = _empirical_es(
         params_ref, params_foc, theta_eap, theta_norm, w_norm, min_cats, n_cats_list, item_names)
 
@@ -726,49 +774,61 @@ def analyze(payload_json):
 
     return json.dumps({
         'results': item_es, 'all_dif': all_dif, 'iterations': iterations, 'converged': converged,
-        'dimension': dimension, 'anchor_items': [item_names[j] for j in range(n_items) if j not in current_dif],
+        'dimension': dimension,
+        'anchor_items': ([item_names[j] for j in anchor_seq] if mh_anchors is None
+                         else [item_names[j] for j in range(n_items) if j not in current_dif]),
+        'first_anchor': item_names[first_anchor] if first_anchor is not None else None,
+        'anchor_selection': selection,
+        'mh_anchored': mh_anchors is not None,
         'test_level': test_es if not all_dif else None,
         'group_params': [{'mu': float(g[0]), 'sigma': float(g[1])} for g in grp_params],
         'message': 'all_items_dif' if all_dif else None,
     })
 `;
 
-  var _pool = null;
-
-  function getPool(nDims) {
-    _pool = window.DIFWorkerPool.getTSWPool(TSW_PY, nDims);
-    return _pool;
+  // Models that a dimension of k items fits at least, to know how far it has got. With the anchors of MH, the anchored
+  // model and one per item; without them, one per item as the only anchor and one per pair of items, and some more while
+  // the anchor grows, which are not known beforehand.
+  function expectedFits(k, isAnchored) {
+    return isAnchored ? 2 + k : 1 + k + k * (k - 1) / 2 + k;
   }
 
-  function runAll(payloadBase, dims, anchorsByDim, onProgress) {
-    var dimKeys = Object.keys(dims);
-    var pool = getPool(dimKeys.length);
+  // The dimensions run at the same time, as many as engines. onProgress(fraction, fits, dims) says how much of the work
+  // is done, how many models have been fitted, and which dimensions are not finished.
+  function runAll(payload, dims, anchorsByDim, onProgress) {
+    var names = Object.keys(dims);
+    var fits = {};
+    var finished = {};
 
-    var promises = dimKeys.map(function (dim, idx) {
-      var dimItems = dims[dim];
-      var dimResponses = {};
-      dimItems.forEach(function (name) { dimResponses[name] = payloadBase.responses[name]; });
-      var dimPayload = Object.assign({}, payloadBase, {
-        item_names: dimItems,
-        responses: dimResponses,
-        dimension: dim,
+    function report() {
+      var total = 0;
+      var fraction = 0;
+      names.forEach(function (dim) {
+        var isAnchored = anchorsByDim[dim].length > 0 && anchorsByDim[dim].length < dims[dim].length;
+        total += fits[dim];
+        fraction += finished[dim] ? 1 : Math.min(.95, fits[dim] / expectedFits(dims[dim].length, isAnchored));
       });
-      // When MH provided anchors (non-DIF items), pass them so the Python side
-      // uses them as fixed anchors (skipping internal drop_sequential search).
-      if (anchorsByDim && anchorsByDim[dim]) {
+      onProgress(fraction / names.length, total, names.filter(function (dim) { return !finished[dim]; }));
+    }
+
+    names.forEach(function (dim) { fits[dim] = 0; });
+    return window.DIFWorkers.load(Math.min(names.length, window.DIFWorkers.maxWorkers())).then(function () {
+      report();
+      return Promise.all(names.map(function (dim) {
+        var dimPayload = window.DIFData.dimensionPayload(payload, dims, dim);
+        // The items that MH found free of DIF are the anchors. With all of them, or none, TSW looks for its own.
         dimPayload.anchor_items = anchorsByDim[dim];
-      }
-
-      if (onProgress) onProgress(dim, 0, dimItems.length);
-
-      return pool.dispatch(idx, dimPayload).then(function (result) {
-        if (onProgress) onProgress(dim, dimItems.length, dimItems.length);
-        return result;
-      });
+        return window.DIFWorkers.run('tsw', dimPayload, function (count) {
+          fits[dim] = count;
+          report();
+        }).then(function (result) {
+          finished[dim] = true;
+          if (Object.keys(finished).length < names.length) report();
+          return result;
+        });
+      }));
     });
-
-    return Promise.all(promises);
   }
 
-  window.DIFTSWRunner = { runAll: runAll };
+  window.DIFTSWRunner = { PYTHON: PYTHON, runAll: runAll };
 })();

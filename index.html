@@ -1,31 +1,22 @@
 ---
 layout: tool_document
-with_manifest: true
-redirect_path: /psychometric-tools
-meta_title: Psychometric Tools — Research tools landing
-meta_description: Landing page for psychometric research tools.
-og_title: Psychometric Tools — Research tools landing
-header_title: Psychometric Tools
-header_subtitle: Psychometric tools for research and analysis
-intro_title: Psychometric Tools
-intro_text: Choose one tool to continue. This landing centralizes access to psychometric research tools.
-footer_report_tool_title: Landing
-footer_credits_html: |
-  <p>Idea by: <a href="https://fantasmamecanico.wordpress.com/" target="_blank" rel="noopener noreferrer">Alejandro Rujano</a></p>
-  <p>Author: <a href="https://enheragu.github.io/" target="_blank" rel="noopener noreferrer">Enrique Heredia-Aguado</a></p>
-shared_scripts_show_back_button: false
 with_landing_shell: true
-custom_js:
-  - js/i18n.js
-  - /psychometric-tools/assets/publications-config.js
-  - js/app.js
+meta_title: Psychometric Tools — Research tools
+meta_title_es: Psychometric Tools — Herramientas de investigación
+meta_description: "Web tools for psychometric research: selection bias in cross-national samples, and differential item functioning (DIF) and its accumulation in test scores."
+with_manifest: true
+header_subtitle: A practical hub for statistical tools used in applied research
+header_subtitle_es: Un hub práctico de herramientas estadísticas para investigación aplicada
+intro_title: Just pick the one you like and get started
+intro_title_es: Elige la que más te encaje y juega con ella
+intro_text: "Each tool here targets a concrete methodological question. The goal is to make solid statistical reasoning easier to apply, explain, and share. Hope you enjoy them! :)"
+intro_text_es: "Cada herramienta responde a una pregunta metodológica concreta. La idea es hacer que el razonamiento estadístico sólido sea más fácil de aplicar, explicar y compartir. ¡Espero que te gusten! :)"
+footer_credits:
+  - role: idea
+  - role: author
 ---
-<!--THEME_BODY-->
   <div class="content-shell">
-
-    <main>
-      <section id="psychometric-tools" class="tools-section tools-panel">
-        <div id="tools-grid" class="tools-grid"></div>
-      </section>
-    </main>
+    <section id="psychometric-tools" class="tools-section">
+      {% include widgets/widget_tool_cards.html %}
+    </section>
   </div>

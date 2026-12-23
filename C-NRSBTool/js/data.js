@@ -1,32 +1,21 @@
 /**
- * data.js — Runtime data layer
+ * data.js — The countries, with their HDI and income group, and the names each one answers to.
  *
- * - Loads `data/hdi.csv` at startup
- * - Builds HDI indexes by ISO-3
- * - Keeps alias resolver (ISO, EN/ES names, optional extra aliases)
+ * The files of data/ come from scripts/update_country_data.py.
  */
 const Data = (() => {
   const HDI_DATA = [];
   const HDI_BY_ISO3 = {};
-  const NO_HDI_DATA = [];
-  const NO_HDI_BY_ISO3 = {};
-  const INCOME_DATA = [];           // rows with income group only
+  const INCOME_DATA = [];
   const INCOME_BY_ISO3 = {};
-  const COUNTRY_DATA = [];          // union (HDI ∪ income), selectable, sorted by name
-  const COUNTRY_BY_ISO3 = {};       // union: { iso3, country, hdi, hdiYear, incomeGroup, incomeYear }
+  const COUNTRY_DATA = [];          // the ones that can be selected, sorted by name
+  const COUNTRY_BY_ISO3 = {};       // { iso3, country, hdi, hdiYear, incomeGroup, incomeGroupLabel, incomeYear }
   const ALIAS_MAP = new Map();
   let _aliasesByIso3 = {};
+  let _generatedAt = null;
 
   // Canonical income group order (low → high). Mirrors update_country_data.py.
   const INCOME_GROUP_ORDER = ['low', 'lower_middle', 'upper_middle', 'high'];
-
-  let _meta = {
-    source: 'https://ourworldindata.org/grapher/human-development-index',
-    generated_at_utc: null,
-    latest_year_global: null,
-    countries: 0,
-    indicators: null,
-  };
 
   function normalize(s) {
     return String(s ?? '')
@@ -60,9 +49,7 @@ const Data = (() => {
     return values;
   }
 
-  function _buildAliasMap(extraAliasConfig = {}) {
-    ALIAS_MAP.clear();
-
+  function _buildAliasMap() {
     const registerCountry = (iso3, country) => {
       if (!iso3) return;
       ALIAS_MAP.set(normalize(iso3), iso3);
@@ -76,18 +63,10 @@ const Data = (() => {
     for (const row of HDI_DATA) registerCountry(row.iso3, row.country);
     for (const row of INCOME_DATA) registerCountry(row.iso3, row.country);
 
-    for (const [iso3Raw, entry] of Object.entries(extraAliasConfig)) {
-      const iso = String(iso3Raw ?? '').trim().toUpperCase();
-      if (!iso) continue;
-      ALIAS_MAP.set(normalize(iso), iso);
-      // Aliases JSON stores ISO3 → [name, ISO2, alt names...] (array form),
-      // but tolerate the older { aliases: [...] } object form too.
-      const aliases = Array.isArray(entry)
-        ? entry
-        : (Array.isArray(entry?.aliases) ? entry.aliases : []);
-      for (const alias of aliases) {
-        ALIAS_MAP.set(normalize(alias), iso);
-      }
+    // country_aliases.json: ISO3 → [name, ISO2, other names...]
+    for (const [iso3, aliases] of Object.entries(_aliasesByIso3)) {
+      ALIAS_MAP.set(normalize(iso3), iso3);
+      for (const alias of aliases) ALIAS_MAP.set(normalize(alias), iso3);
     }
   }
 
@@ -129,24 +108,13 @@ const Data = (() => {
       .filter(Boolean);
   }
 
-  async function _loadAliasesConfig() {
+  // The tool also works without these files: with fewer names, or without the date of the data.
+  async function _loadJson(path) {
     try {
-      const res = await fetch('data/country_aliases.json');
-      if (!res.ok) return {};
-      return await res.json();
+      const res = await fetch(path);
+      return res.ok ? await res.json() : {};
     } catch {
       return {};
-    }
-  }
-
-  async function _loadMeta() {
-    try {
-      const res = await fetch('data/metadata.json');
-      if (!res.ok) return;
-      const json = await res.json();
-      _meta = { ..._meta, ...json };
-    } catch {
-      // keep defaults
     }
   }
 
@@ -221,76 +189,42 @@ const Data = (() => {
     INCOME_DATA.sort((a, b) => a.country.localeCompare(b.country));
   }
 
-  // Selectable universe = HDI countries (UNDP sovereign states, ~193),
-  // enriched with income-group data when available. Small dependencies
-  // and non-sovereign territories that only appear in the World Bank
-  // income table (e.g. MAF, HKG, PRI) are intentionally excluded.
+  // Selectable universe = HDI countries (UNDP, ~193), enriched with
+  // income-group data when available. Territories that only appear in the
+  // World Bank income table (e.g. PRI, TWN, MAF) are intentionally excluded.
   function _buildCountryUnion() {
-    COUNTRY_DATA.length = 0;
-    Object.keys(COUNTRY_BY_ISO3).forEach(k => delete COUNTRY_BY_ISO3[k]);
-    for (const iso3 of Object.keys(HDI_BY_ISO3)) {
-      const hdiRow = HDI_BY_ISO3[iso3];
-      const incRow = INCOME_BY_ISO3[iso3];
+    for (const { iso3, country, hdi, year } of HDI_DATA) {
+      const income = INCOME_BY_ISO3[iso3];
       const entry = {
         iso3,
-        country: hdiRow.country,
-        hdi: hdiRow.hdi,
-        hdiYear: hdiRow.year ?? null,
-        incomeGroup: incRow?.incomeGroup ?? null,
-        incomeGroupLabel: incRow?.incomeGroupLabel ?? null,
-        incomeYear: incRow?.year ?? null,
+        country,
+        hdi,
+        hdiYear: year,
+        incomeGroup: income?.incomeGroup ?? null,
+        incomeGroupLabel: income?.incomeGroupLabel ?? null,
+        incomeYear: income?.year ?? null,
       };
       COUNTRY_BY_ISO3[iso3] = entry;
       COUNTRY_DATA.push(entry);
     }
-    COUNTRY_DATA.sort((a, b) => a.country.localeCompare(b.country));
   }
 
   async function init() {
-    HDI_DATA.length = 0;
-    Object.keys(HDI_BY_ISO3).forEach(k => delete HDI_BY_ISO3[k]);
-    NO_HDI_DATA.length = 0;
-    Object.keys(NO_HDI_BY_ISO3).forEach(k => delete NO_HDI_BY_ISO3[k]);
-    INCOME_DATA.length = 0;
-    Object.keys(INCOME_BY_ISO3).forEach(k => delete INCOME_BY_ISO3[k]);
-
-    await _loadHdi();
-    await _loadIncomeGroups();
-
-    const extraAliases = await _loadAliasesConfig();
-    _aliasesByIso3 = extraAliases;
-
-    for (const [iso3Raw, entry] of Object.entries(extraAliases)) {
-      const iso3 = String(iso3Raw || '').toUpperCase().trim();
-      if (!iso3 || HDI_BY_ISO3[iso3] || INCOME_BY_ISO3[iso3]) continue;
-      const aliasNames = Array.isArray(entry) ? entry : (Array.isArray(entry?.aliases) ? entry.aliases : []);
-      const country = String(entry?.display_en || aliasNames[0] || '').trim() || iso3;
-      const row = {
-        country,
-        iso3,
-        hdi: null,
-        year: null,
-        noData: true,
-      };
-      NO_HDI_DATA.push(row);
-      NO_HDI_BY_ISO3[iso3] = row;
-    }
-    _buildAliasMap(extraAliases);
-    NO_HDI_DATA.sort((a, b) => a.country.localeCompare(b.country));
-
+    const [, , aliases, meta] = await Promise.all([
+      _loadHdi(),
+      _loadIncomeGroups(),
+      _loadJson('data/country_aliases.json'),
+      _loadJson('data/metadata.json'),
+    ]);
+    _aliasesByIso3 = aliases;
+    _generatedAt = meta.generated_at_utc ?? null;
+    _buildAliasMap();
     _buildCountryUnion();
-
-    await _loadMeta();
-    if (!_meta.countries) _meta.countries = HDI_DATA.length;
-    if (!_meta.latest_year_global) {
-      const years = HDI_DATA.map(d => d.year).filter(Number.isFinite);
-      _meta.latest_year_global = years.length ? Math.max(...years) : null;
-    }
   }
 
+  /** ISO-3 code of a name or code, also of the start of a name if only one country has it ("Bosnia", not "United"). */
   function resolve(raw) {
     const keys = _candidateKeys(raw);
-    if (!keys.length) return null;
 
     for (const key of keys) {
       if (ALIAS_MAP.has(key)) return ALIAS_MAP.get(key);
@@ -298,9 +232,11 @@ const Data = (() => {
 
     for (const key of keys) {
       if (key.length < 5) continue;
-      for (const [alias, iso3] of ALIAS_MAP.entries()) {
-        if (alias.length >= 5 && alias.startsWith(key)) return iso3;
+      const found = new Set();
+      for (const [alias, iso3] of ALIAS_MAP) {
+        if (alias.startsWith(key)) found.add(iso3);
       }
+      if (found.size === 1) return [...found][0];
     }
     return null;
   }
@@ -325,7 +261,7 @@ const Data = (() => {
     return dp[m][n];
   }
 
-  function suggest(raw) {
+  function suggest(raw, lang = 'en') {
     const key = normalize(raw);
     if (!key) return null;
 
@@ -348,48 +284,44 @@ const Data = (() => {
     }
 
     if (!bestIso) return null;
-    const cfg = _aliasesByIso3?.[bestIso];
-    if (cfg?.display_en) return cfg.display_en;
-    return HDI_BY_ISO3[bestIso]?.country ?? NO_HDI_BY_ISO3[bestIso]?.country ?? null;
+    return getCountryLabel(bestIso, lang);
   }
 
+  /** When the data were taken from their source, and the last year of each indicator. */
   function getMeta() {
-    return _meta;
+    const lastYear = rows => Math.max(...rows.map(row => row.year ?? 0));
+    return { generatedAt: _generatedAt, hdiYear: lastYear(HDI_DATA), incomeYear: lastYear(INCOME_DATA) };
   }
 
-  function getIncomeMeta() {
-    return _meta?.indicators?.income_groups ?? null;
+  // Spanish names come from the browser's CLDR data (Intl.DisplayNames), keyed by the ISO-2 code. A
+  // `country_name_<ISO3>` in the Spanish texts wins.
+  let _regionNamesEs;
+  function _spanishName(iso3, iso2) {
+    const own = I18n.getCopy('es')[`country_name_${iso3}`];
+    if (own) return own;
+    try {
+      _regionNamesEs ??= new Intl.DisplayNames(['es'], { type: 'region' });
+      const name = _regionNamesEs.of(iso2);
+      return name === iso2 ? null : name;
+    } catch {
+      return null;   // no ISO-2 code, or a browser without the names
+    }
   }
 
-  function getHdiMeta() {
-    return _meta?.indicators?.hdi ?? {
-      source: _meta?.source ?? null,
-      latest_year_global: _meta?.latest_year_global ?? null,
-      countries: _meta?.countries ?? HDI_DATA.length,
-    };
-  }
-
-  function getCountryLabel(iso3, lang = 'en') {
-    const row = HDI_BY_ISO3[iso3];
-    const noDataRow = NO_HDI_BY_ISO3[iso3];
-    const fallbackRow = row || noDataRow;
-    const cfg = _aliasesByIso3?.[iso3];
-
-    if (!fallbackRow && !cfg) return iso3;
-    if (lang === 'es' && cfg?.display_es) return cfg.display_es;
-    if (cfg?.display_en) return cfg.display_en;
-
-    if (!fallbackRow) return iso3;
-    return fallbackRow.country;
+  /**
+   * Name of a country in a language. A territory without data has none of its own: `territory` ({ iso2, name }, from the
+   * map) gives it.
+   */
+  function getCountryLabel(iso3, lang = 'en', territory = null) {
+    const row = HDI_BY_ISO3[iso3] ?? INCOME_BY_ISO3[iso3];
+    const english = row?.country ?? territory?.name ?? iso3;
+    if (lang !== 'es') return english;
+    const iso2 = _aliasesByIso3[iso3]?.find(name => /^[A-Z]{2}$/.test(name)) ?? territory?.iso2;
+    return _spanishName(iso3, iso2) ?? english;
   }
 
   return {
     HDI_DATA,
-    HDI_BY_ISO3,
-    NO_HDI_DATA,
-    NO_HDI_BY_ISO3,
-    INCOME_DATA,
-    INCOME_BY_ISO3,
     COUNTRY_DATA,
     COUNTRY_BY_ISO3,
     INCOME_GROUP_ORDER,
@@ -398,8 +330,6 @@ const Data = (() => {
     resolve,
     suggest,
     getMeta,
-    getHdiMeta,
-    getIncomeMeta,
     getCountryLabel,
   };
 })();

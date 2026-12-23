@@ -1,183 +1,233 @@
 ---
 layout: tool_document
-redirect_path: /psychometric-tools/DIF-AccumulationTool
-meta_title: DIF-AccumulationTool - Differential Item Functioning (DIF) Accumulation Simulator
-meta_description: Simulate how Differential Item Functioning (DIF) accumulates into total-score differences across groups in ordered polytomous tests (GRM).
+meta_title: DIF-AccumulationTool — Differential Item Functioning (DIF) Accumulation Simulator
+title_i18n_key: page_title
+meta_description: Simulate how Differential Item Functioning (DIF) accumulates into total-score differences across groups in dichotomous (2PL) and ordered polytomous (GRM) tests.
 og_title: DIF-AccumulationTool - Differential Item Functioning accumulation simulator
-webapp_description: Differential Item Functioning (DIF) accumulation simulator for ordered polytomous tests using GRM assumptions.
-header_title: DIF-AccumulationTool
-header_subtitle: Differential Item Functioning (DIF) accumulation simulator for ordered polytomous tests
-intro_title: About this tool
-intro_text: This simulator shows how small Differential Item Functioning (DIF) effects at the item level can accumulate into systematic total-score differences between groups in graded response model (GRM) tests.
+header_subtitle: Differential Item Functioning (DIF) accumulation simulator for dichotomous and ordered polytomous tests
+header_subtitle_i18n_key: site_subtitle
+intro_title: What does this tool help you see?
+intro_title_i18n_key: intro_title
+intro_text: "Small <abbr title=\"Differential Item Functioning\">DIF</abbr> effects can look harmless item by item, yet they can still alter total scores at the group level. This simulator tests that accumulation within Item Response Theory, with a graded response model (<abbr title=\"Graded Response Model\">GRM</abbr>) for ordered polytomous items or a two-parameter logistic (<abbr title=\"Two-Parameter Logistic\">2PL</abbr>) model for binary items. It shows the bias that DIF could introduce into the differences between groups if the null hypothesis of no group difference were true.<br><br><h4>How to use this tool</h4><ol><li>Specify the number of items and their number of response categories. With two categories the simulator uses the 2PL model, and with more, the GRM.</li><li>Set the number of participants per group.</li><li>Check <strong>Enable DIF for Group B</strong> on the items that should use different parameters per group. Then type the parameters, with a dot as the decimal separator and commas between thresholds.</li><li>Choose the number of simulations (if unsure, keep the default value) and click <strong>Run simulations</strong>.</li></ol><strong>Note:</strong> the simulation runs in your browser and takes about a second with the default values. With very large samples and thousands of simulations it can take much longer, and you can cancel it at any time."
+intro_text_i18n_key: intro_text
+footer_credits:
+  - role: idea
+  - role: author
 with_chart_legend: true
+with_chart_interactions: true
 with_histogram_chart: true
-with_analysis_panels: true
 with_sim_status: true
-footer_report_enabled: true
-footer_report_label: Report problem
-footer_credits_html: |
-  <p id="footer-idea-credit">Idea by: <a href="https://fantasmamecanico.wordpress.com/" target="_blank" rel="noopener noreferrer">Alejandro Rujano</a></p>
-  <p id="footer-app-updated">Author: <a href="https://enheragu.github.io/" target="_blank" rel="noopener noreferrer">Enrique Heredia-Aguado</a></p>
 custom_css:
   - css/style.css
 head_js:
   - https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js
-  - https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js
 custom_js:
   - js/i18n.js
-  - /psychometric-tools/assets/publications-config.js
+  - js/simulation.js
   - js/app.js
 ---
-<!--THEME_BODY-->
   <div class="content-shell">
-    <main>
-      {% capture controls_panel_body %}
-        <div class="panel-block grid-2">
-          <div>
-            <label for="num-items" id="lbl-items">Number of items</label>
-            <div class="stepper">
-              <button class="btn-stepper" data-step-target="num-items" data-step="-1" type="button">−</button>
-              <input id="num-items" type="number" min="1" max="80" value="8">
-              <button class="btn-stepper" data-step-target="num-items" data-step="1" type="button">+</button>
+    <div class="shared-controls-grid acc-layout">
+      <div class="acc-column">
+
+        {% capture setup_body %}
+          <div class="panel-block">
+            <div class="shared-field-grid">
+              {% include widgets/widget_stepper.html
+                input_id='num-items'
+                label_text='Number of items'
+                label_i18n_key='lbl_items'
+                field_class='shared-field'
+                min=1
+                max=80
+                value=8
+              %}
+              {% include widgets/widget_stepper.html
+                input_id='num-cats'
+                label_text='Response categories'
+                label_i18n_key='lbl_cats'
+                field_class='shared-field'
+                min=2
+                max=8
+                value=5
+              %}
+            </div>
+            <p id="model-indicator" class="hint"></p>
+          </div>
+
+          <div class="panel-block">
+            <div class="shared-field-grid">
+              <div class="shared-field">
+                <label for="n-group-a" data-i18n="lbl_group_a">Group A sample size</label>
+                <input id="n-group-a" type="number" min="100" max="50000" value="2000">
+              </div>
+              <div class="shared-field">
+                <label for="n-group-b" data-i18n="lbl_group_b">Group B sample size</label>
+                <input id="n-group-b" type="number" min="100" max="50000" value="2000">
+              </div>
             </div>
           </div>
-          <div>
-            <label for="num-cats" id="lbl-cats">Response categories</label>
-            <div class="stepper">
-              <button class="btn-stepper" data-step-target="num-cats" data-step="-1" type="button">−</button>
-              <input id="num-cats" type="number" min="2" max="8" value="5">
-              <button class="btn-stepper" data-step-target="num-cats" data-step="1" type="button">+</button>
+
+          <div class="panel-block">
+            <span class="shared-block-label" data-i18n="preset_title">Load example</span>
+            <div id="example-buttons" class="shared-btn-group shared-btn-group--2">
+              <button class="btn-ghost btn-sm" type="button" data-example="grm" data-i18n="preset_no_dif">No DIF</button>
+              <button class="btn-ghost btn-sm" type="button" data-example="grm-dif" data-i18n="preset_dif">Uniform DIF</button>
+              <button class="btn-ghost btn-sm" type="button" data-example="2pl" data-i18n="preset_2pl_no_dif">2PL · No DIF</button>
+              <button class="btn-ghost btn-sm" type="button" data-example="2pl-dif" data-i18n="preset_2pl">2PL · DIF</button>
             </div>
           </div>
-          <p id="model-indicator" class="model-indicator grid-2-span"></p>
-        </div>
 
-        <div class="panel-block grid-2">
-          <div>
-            <label for="n-group-a" id="lbl-group-a">Group A sample size</label>
-            <input id="n-group-a" type="number" min="100" max="50000" value="2000">
-          </div>
-          <div>
-            <label for="n-group-b" id="lbl-group-b">Group B sample size</label>
-            <input id="n-group-b" type="number" min="100" max="50000" value="2000">
-          </div>
-        </div>
-
-        <div class="panel-block preset-block">
-          <span class="section-label" id="lbl-preset">Load example</span>
-          <div class="preset-btns shared-btn-group shared-btn-group--2">
-            <button id="btn-preset-nodif" class="btn-ghost btn-sm" type="button">No DIF</button>
-            <button id="btn-preset-dif" class="btn-ghost btn-sm" type="button">Uniform DIF</button>
-          </div>
-          <div class="preset-btns shared-btn-group shared-btn-group--2">
-            <button id="btn-preset-nodif2pl" class="btn-ghost btn-sm" type="button">2PL · No DIF</button>
-            <button id="btn-preset-2pl" class="btn-ghost btn-sm" type="button">2PL · DIF</button>
-          </div>
-        </div>
-
-        <div class="panel-block bulk-block">
-          <details id="bulk-details">
-            <summary><span class="preset-label section-label" id="lbl-bulk">Bulk item input</span></summary>
-            <textarea id="bulk-input" rows="7">1;A;1.20;-1.0,-0.2,0.8,1.6
+          <div class="panel-block">
+            <details class="shared-details">
+              <summary data-i18n="bulk_label">Bulk item input</summary>
+              <div class="shared-field">
+                <label class="sr-only" for="bulk-input" data-i18n="bulk_label">Bulk item input</label>
+                <textarea id="bulk-input" rows="5" spellcheck="false">1;A;1.20;-1.0,-0.2,0.8,1.6
 1;B;1.05;-0.4,0.4,1.2,2.0
 2;A;1.45;-1.3,-0.4,0.5,1.4
 2;B;1.20;-0.6,0.2,1.0,1.9</textarea>
-            <div class="preset-btns bulk-actions">
-              <button id="btn-apply-bulk" class="btn-primary" type="button">Apply bulk input</button>
+                <p class="hint" data-i18n-html="bulk_format">One line per item and group: <code>item;group;a;b1,b2,…</code> An item without a line for Group B has no DIF.</p>
+              </div>
+              <button id="btn-apply-bulk" class="btn-secondary btn-block" type="button" data-i18n="bulk_apply">Apply bulk input</button>
+              <p id="bulk-status" class="shared-status-hint" aria-live="polite"></p>
+              <ul id="bulk-errors" class="acc-errors hidden"></ul>
+            </details>
+          </div>
+
+          <div class="panel-block">
+            <div class="shared-field">
+              <label for="n-simulations" data-i18n="lbl_simulations">Number of simulations</label>
+              <input id="n-simulations" type="number" min="1" max="10000" value="100">
             </div>
-            <p class="hint shared-status-hint" id="bulk-status"></p>
-            <ul id="bulk-errors" class="bulk-errors hidden"></ul>
-          </details>
-        </div>
-
-        <div class="panel-block controls-row">
-          <div>
-            <label for="n-simulations" id="lbl-simulations">Number of simulations</label>
-            <input id="n-simulations" type="number" min="1" max="10000" value="100">
+            {% include widgets/widget_run_block.html
+              run_id='btn-simulate'
+              run_text='Run simulations'
+              run_i18n_key='simulate'
+              cancel_id='btn-cancel'
+              csv_id='btn-export-csv'
+              json_id='btn-export-json'
+              progress=true
+            %}
           </div>
-          <div class="run-btn-wrap">
-            <button id="btn-simulate" class="btn-primary btn-block" type="button">Run base simulation</button>
-            <p id="sim-progress" class="sim-progress shared-status-hint" aria-live="polite"></p>
-          </div>
-          <div class="preset-btns export-row">
-            <button id="btn-export-csv" class="btn-secondary btn-export" type="button">Export CSV</button>
-            <button id="btn-export-json" class="btn-secondary btn-export" type="button">Export JSON</button>
-          </div>
-        </div>
+        {% endcapture %}
+        {% include widgets/widget_content_box.html
+          panel_class='panel'
+          title='Test setup'
+          title_i18n_key='cfg_title'
+          title_tone='primary'
+          body=setup_body
+        %}
 
-        <div class="panel-block sim-method">
-          <p class="section-label" id="method-title"></p>
-          <p id="method-text" class="hint"></p>
-        </div>
-      {% endcapture %}
-      {% include widgets/widget_content_box.html
-        tag='section'
-        panel_class='panel panel-controls'
-        title='Test setup'
-        title_id='cfg-title'
-        title_tone='primary'
-        body=controls_panel_body
-      %}
+        {% capture method_body %}
+          <div class="panel-block">
+            <p class="shared-text-body" data-i18n-html="method_text">For both groups, a latent variable θ ~ N(0,1) is simulated. For each person and item, a response category is sampled from the <abbr title="Graded Response Model">GRM</abbr> or <abbr title="Two-Parameter Logistic">2PL</abbr> probabilities. In items with <abbr title="Differential Item Functioning">DIF</abbr>, Group B may use different a and/or b parameters, so its response curves differ from Group A's even at the same θ score. The total score is the sum of the item responses. The simulation shows whether these per-item differences accumulate into a detectable group difference in total score, measured as Cohen's d, even in the absence of true latent group differences.</p>
+          </div>
+        {% endcapture %}
+        {% include widgets/widget_content_box.html
+          panel_id='method-panel'
+          panel_class='panel'
+          title='How the simulation works'
+          title_i18n_key='method_title'
+          title_tone='primary'
+          body=method_body
+        %}
 
-      {% capture sim_output_body %}
-        <div class="sim-results-body">
-          <div class="sim-badges" id="sim-summary"></div>
-          <div class="sim-hist-block hidden" id="sim-hist-block">
+      </div>
+      <div class="acc-column">
+
+        {% capture results_body %}
+          <div class="panel-block">
+            <p id="sim-outdated" class="shared-notice hidden" data-i18n="sim_outdated">The configuration has changed since this simulation. Run it again to update the results.</p>
+            <div class="shared-metrics">
+              <p class="shared-metric"><span data-i18n="sim_mean_a">Mean · Group A</span><strong id="sim-mean-a"></strong></p>
+              <p class="shared-metric"><span data-i18n="sim_mean_b">Mean · Group B</span><strong id="sim-mean-b"></strong></p>
+              <p class="shared-metric shared-metric--main"><span data-i18n="sim_delta">Cohen's d</span><strong id="sim-cohens-d"></strong></p>
+            </div>
             {% include widgets/widget_plot_card.html
               id_key='hist'
               tag='div'
               card_class='sim-hist-card'
               title='Score distribution'
+              button_i18n_key='expand_chart'
             %}
           </div>
-        </div>
-      {% endcapture %}
-      {% include widgets/widget_content_box.html
-        panel_id='sim-results'
-        tag='section'
-        panel_class='panel panel-sim-output hidden'
-        title='Simulation output'
-        title_id='sim-output-title'
-        title_tone='primary'
-        header_class='panel-header sim-output-header'
-        body=sim_output_body
-      %}
+        {% endcapture %}
+        {% include widgets/widget_content_box.html
+          panel_id='sim-results'
+          panel_class='panel hidden'
+          title='Simulation output'
+          title_i18n_key='sim_output_title'
+          title_tone='primary'
+          body=results_body
+        %}
 
-      {% capture item_params_toggle %}
-        <div class="view-toggle" role="group" aria-label="Curve view mode">
-          <button id="btn-view-category" class="btn-ghost active" type="button">Category</button>
-          <button id="btn-view-cumulative" class="btn-ghost" type="button">Cumulative</button>
-        </div>
-      {% endcapture %}
-      {% capture item_params_body %}
-        <div id="item-forms" class="item-forms"></div>
-      {% endcapture %}
-      {% include widgets/widget_content_box.html
-        tag='section'
-        panel_class='panel panel-items'
-        title='Item parameters (GRM)'
-        title_id='items-title'
-        title_tone='primary'
-        header_class='panel-header'
-        header_extra=item_params_toggle
-        body=item_params_body
-      %}
-    </main>
-  </div>
-
-  <div id="chart-modal-overlay" class="chart-modal-overlay hidden">
-    <div class="chart-modal" role="dialog" aria-modal="true" aria-labelledby="chart-modal-title">
-      <div class="chart-modal-head">
-        <h3 id="chart-modal-title" class="shared-plot-modal-title">Item chart</h3>
-        <div class="chart-modal-actions">
-          <div class="view-toggle" role="group" aria-label="Modal curve view mode">
-            <button id="btn-modal-view-category" class="btn-ghost active" type="button">Category</button>
-            <button id="btn-modal-view-cumulative" class="btn-ghost" type="button">Cumulative</button>
+        {% capture items_toggle %}
+          <div id="items-view" class="shared-segmented-group" role="group" aria-label="Curve view mode" data-i18n-aria-label="aria_view_mode">
+            <button class="btn-ghost btn-sm" type="button" data-value="category" aria-pressed="true" data-i18n="view_category">Category</button>
+            <button class="btn-ghost btn-sm" type="button" data-value="cumulative" aria-pressed="false" data-i18n="view_cumulative">Cumulative</button>
           </div>
-          <button id="btn-close-modal" class="btn-outline btn-chart-close" type="button">Close</button>
-        </div>
+        {% endcapture %}
+        {% capture items_body %}
+          <div class="panel-block">
+            <p class="hint" data-i18n="items_hint">Solid curves show Group A. In items with DIF, dashed curves show Group B.</p>
+            <div id="curves-legend" class="shared-chart-legend"></div>
+            <div id="item-forms" class="item-forms"></div>
+          </div>
+        {% endcapture %}
+        {% include widgets/widget_content_box.html
+          panel_class='panel'
+          title='Item parameters'
+          title_i18n_key='items_title'
+          title_tone='primary'
+          header_extra=items_toggle
+          body=items_body
+        %}
+
       </div>
-      <canvas id="chart-modal-canvas"></canvas>
     </div>
   </div>
 
+  <template id="item-template">
+    <article class="item-card">
+      <div class="shared-plot-headline">
+        <h3 class="shared-plot-title"></h3>
+        <button class="btn-outline btn-chart-expand" type="button" data-i18n="expand_chart">Expand</button>
+      </div>
+      <div class="item-parameters">
+        <div class="shared-field">
+          <label data-i18n="a_a">a (Group A)</label>
+          {%- comment -%} lang="en": Firefox writes the decimals by the language of the field, and every figure of the page has a point. {%- endcomment -%}
+          <input type="number" lang="en" min="0.2" max="4" step="0.01" data-field="a_a">
+        </div>
+        <div class="shared-field">
+          <label data-i18n="b_a">b thresholds (A)</label>
+          <input type="text" autocomplete="off" data-field="b_a">
+        </div>
+      </div>
+      {% include widgets/widget_switch.html label_text='Enable DIF for Group B' label_i18n_key='dif_toggle' %}
+      <div class="item-parameters" data-only-dif>
+        <div class="shared-field">
+          <label data-i18n="a_b">a (Group B)</label>
+          <input type="number" lang="en" min="0.2" max="4" step="0.01" data-field="a_b">
+        </div>
+        <div class="shared-field">
+          <label data-i18n="b_b">b thresholds (B)</label>
+          <input type="text" autocomplete="off" data-field="b_b">
+        </div>
+      </div>
+      <div class="chart-wrap"><canvas class="shared-plot-canvas"></canvas></div>
+    </article>
+  </template>
+
+  {% capture modal_view_toggle %}
+    <div id="window-view" class="shared-segmented-group" role="group" aria-label="Curve view mode (enlarged chart)" data-i18n-aria-label="aria_modal_view_mode">
+      <button class="btn-ghost btn-sm" type="button" data-value="category" aria-pressed="true" data-i18n="view_category">Category</button>
+      <button class="btn-ghost btn-sm" type="button" data-value="cumulative" aria-pressed="false" data-i18n="view_cumulative">Cumulative</button>
+    </div>
+  {% endcapture %}
+  {% include widgets/widget_modal.html
+    overlay_id='chart-modal-overlay'
+    canvas_id='chart-modal-canvas'
+    header_extra=modal_view_toggle
+  %}

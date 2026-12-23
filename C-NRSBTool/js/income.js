@@ -13,7 +13,7 @@
  */
 const Income = (() => {
 
-  const DEFAULT_RESAMPLES = 20000;
+  const DEFAULT_ITERATIONS = 20000;
 
   /**
    * Sample `k` distinct elements from `arr` without replacement
@@ -46,15 +46,15 @@ const Income = (() => {
   }
 
   /**
-   * Run the bootstrap analysis.
+   * Compare the share of each group in the sample with its shares in random subsamples.
    *
    * @param {Set<string>} selectedIso3 - user-selected ISO-3 codes
-   * @param {{ resamples?: number, groupOrder?: string[] }} [opts]
+   * @param {{ iterations?: number }} [opts]
    * @returns {Object} result with universe info, observed counts and CIs
    */
   function analyse(selectedIso3, opts = {}) {
-    const iterations = Math.max(1, opts.iterations ?? opts.resamples ?? DEFAULT_RESAMPLES);
-    const groupOrder = opts.groupOrder ?? Data.INCOME_GROUP_ORDER;
+    const iterations = Math.max(1, opts.iterations ?? DEFAULT_ITERATIONS);
+    const groupOrder = Data.INCOME_GROUP_ORDER;
 
     // Universe: sovereign countries (HDI list) that have an income-group
     // classification. Built from COUNTRY_DATA to keep the selectable list,
@@ -163,5 +163,5 @@ const Income = (() => {
     };
   }
 
-  return { analyse, DEFAULT_ITERATIONS: DEFAULT_RESAMPLES };
+  return { analyse };
 })();
