@@ -21,7 +21,7 @@ Documentation:
 If you use these tools, please cite them. The metadata are in [`CITATION.cff`](CITATION.cff), and GitHub's
 *Cite this repository* button exports them as APA or BibTeX. The DOI
 [10.5281/zenodo.19163768](https://doi.org/10.5281/zenodo.19163768) always resolves to the latest release.
-Each release also has its own DOI (v1.0.0: [10.5281/zenodo.19163769](https://doi.org/10.5281/zenodo.19163769)),
+Each release also has its own DOI (v1.7.0: [10.5281/zenodo.25574359](https://doi.org/10.5281/zenodo.25574359)),
 which is the one to cite when reporting results obtained with that version.
 
 ## License

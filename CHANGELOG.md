@@ -11,6 +11,7 @@ Versioning note: minor releases mark visible feature jumps; patch releases cover
 maintenance updates, including text and style polish that does not change behavior.
 
 ## [Unreleased]
+- Docs: the README gives the DOI of version 1.7.0, the latest one, as the example of a version DOI.
 
 ## [1.7.0](https://github.com/enheragu/psychometric-tools/releases/tag/v1.7.0) - 2026-12-23
 - Feature: with fewer than 200 respondents in a group, DIF-AnalysisTool matches them in up to 10 score strata of similar size, which detects more uniform DIF than one stratum per score. A notice says that many items with DIF may still go undetected.
